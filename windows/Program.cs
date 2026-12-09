@@ -1,25 +1,14 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.NetworkInformation;
-using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using PhoneBox;
 
-const int usbPort = 43170, editorPort = 43171, wifiPort = 43172;
+const int usbPort = 43170, editorPort = 43171;
 var editorUrl = $"http://127.0.0.1:{editorPort}";
-var lanArgument = Array.IndexOf(args, "--lan");
-IPAddress? lan = null;
-if (lanArgument >= 0 && (lanArgument + 1 >= args.Length ||
-    !IPAddress.TryParse(args[lanArgument + 1], out lan) ||
-    lan is null || !IsLocalLanAddress(lan)))
-{
-    Console.Error.WriteLine("Indica una IPv4 privada asignada a esta PC. Ejemplo: PhoneBox.exe --lan 192.168.1.25");
-    return;
-}
 if (args.Contains("--help"))
 {
-    Console.WriteLine("PhoneBox.exe [--lan IPv4-privada] [--no-editor]");
+    Console.WriteLine("PhoneBox.exe [--no-editor]");
     return;
 }
 
@@ -32,9 +21,7 @@ if (!ownsInstance)
     Console.Error.WriteLine("PhoneBox ya está abierto en esta sesión.");
     return;
 }
-using var certificate = lan is null ? null : store.Certificate();
-var pin = certificate is null ? "" : Convert.ToHexString(SHA256.HashData(certificate.RawData))[..20];
-var pairing = new Pairing(store, pin);
+var pairing = new Pairing(store);
 
 var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = [] });
 builder.Configuration.Sources.Clear();
@@ -45,13 +32,9 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MaxRequestBodySize = 32_768;
     options.Listen(IPAddress.Loopback, usbPort, listen => listen.Protocols = HttpProtocols.Http1);
     options.Listen(IPAddress.Loopback, editorPort, listen => listen.Protocols = HttpProtocols.Http1);
-    if (lan is not null) options.Listen(lan, wifiPort, listen =>
-    {
-        listen.Protocols = HttpProtocols.Http1;
-        listen.UseHttps(certificate!);
-    });
 });
 builder.Services.AddSingleton(store);
+builder.Services.AddHostedService<UsbConnection>();
 builder.Services.AddSingleton<WindowsSystem>();
 builder.Services.AddSingleton<ObsClient>();
 builder.Services.AddSingleton<Controller>();
@@ -82,8 +65,7 @@ app.Use(async (context, next) =>
     else
     {
         if (!request.Path.StartsWithSegments("/api") ||
-            (connection.LocalPort == usbPort &&
-                (!IPAddress.IsLoopback(connection.RemoteIpAddress!) || request.Host.Value != $"127.0.0.1:{usbPort}")))
+            !IPAddress.IsLoopback(connection.RemoteIpAddress!) || request.Host.Value != $"127.0.0.1:{usbPort}")
         {
             context.Response.StatusCode = 404;
             return;
@@ -109,7 +91,7 @@ app.MapGet("/editor.css", () => Asset("editor/editor.css"));
 app.MapGet("/panel/{file}", (string file) => file is "demo.html" or "panel.js" or "panel.css" or "nozomi.png" or "icons.js"
     ? Asset("panel/" + file) : Results.NotFound());
 app.MapGet("/editor/config", () => Results.Json(new { config = controller.Config, icons = Controller.Icons,
-    wifiAddress = lan?.ToString(), usbPort, wifiPort, obs = controller.State?.Obs }));
+    usbPort, obs = controller.State?.Obs }));
 app.MapGet("/editor/status", () => Results.Json(controller.State?.Obs));
 app.MapPost("/editor/pair", () => Results.Json(pairing.NewCode()));
 app.MapPost("/editor/revoke", () => { pairing.Revoke(); return Results.NoContent(); });
@@ -165,8 +147,6 @@ app.Lifetime.ApplicationStarted.Register(() =>
 {
     Console.WriteLine($"Editor local: {editorUrl}");
     Console.WriteLine($"USB: adb reverse tcp:{usbPort} tcp:{usbPort}");
-    Console.WriteLine(lan is null ? "Wi-Fi desactivado. Reinicia con --lan IPv4-privada para habilitarlo."
-        : $"Wi-Fi: https://{lan}:{wifiPort}");
     if (args.Contains("--no-editor")) return;
     try { using var browser = Process.Start(new ProcessStartInfo(editorUrl) { UseShellExecute = true }); }
     catch (System.ComponentModel.Win32Exception) { }
@@ -187,15 +167,6 @@ IResult Asset(string name)
         _ => "application/octet-stream"
     };
     return Results.Stream(stream, type);
-}
-
-static bool IsLocalLanAddress(IPAddress address)
-{
-    var bytes = address.GetAddressBytes();
-    if (bytes.Length != 4 || !(bytes[0] == 10 || (bytes[0] == 172 && bytes[1] is >= 16 and <= 31)
-        || (bytes[0] == 192 && bytes[1] == 168))) return false;
-    return NetworkInterface.GetAllNetworkInterfaces().SelectMany(adapter => adapter.GetIPProperties().UnicastAddresses)
-        .Any(item => item.Address.Equals(address));
 }
 
 record PairCode(string? Code);

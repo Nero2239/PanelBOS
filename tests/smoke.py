@@ -218,10 +218,10 @@ def exercise(headers, obs_server, address=USB, pin=None, launch=False):
     return payload
 
 
-def start(exe, lan):
+def start(exe):
     TEST_DIR.mkdir(parents=True, exist_ok=True)
     with (TEST_DIR / "server.log").open("ab") as log:
-        process = subprocess.Popen([str(exe), "--no-editor", *(["--lan", lan] if lan else [])],
+        process = subprocess.Popen([str(exe), "--no-editor"],
                                    env={**os.environ, "PHONEBOX_DATA_DIR": str(TEST_DIR)}, stdout=log, stderr=log)
     try:
         for _ in range(60):
@@ -245,14 +245,13 @@ def stop(process):
 
 def main():
     exe = Path(sys.argv[1]).resolve()
-    lan = sys.argv[2] if len(sys.argv) > 2 else None
     with socketserver.ThreadingTCPServer(("127.0.0.1", 0), ObsHandler) as fixture:
         fixture.daemon_threads = True
         fixture.guard = threading.Lock()
         fixture.enabled = True
         fixture.state = {"scene": "Principal", "muted": False, "recording": False, "micChanges": 0}
         threading.Thread(target=fixture.serve_forever, daemon=True).start()
-        process = start(exe, lan)
+        process = start(exe)
         try:
             for path in ("/", "/panel/demo.html", "/panel/panel.js", "/panel/nozomi.png"):
                 assert get(EDITOR, path), path
@@ -280,12 +279,6 @@ def main():
             assert send(USB, "/api/pair", "POST", {"code": code["usb"]})[0] == 403
             old = exercise(headers, fixture, launch=True)
 
-            if lan:
-                code = get(EDITOR, "/editor/pair", method="POST", headers=HEADERS)
-                secret, pin = code["wifi"].split("-")
-                wireless = lan + ":43172"
-                token_wifi = get(wireless, "/api/pair", method="POST", body={"code": secret}, pin=pin)["token"]
-                exercise({"Authorization": "Bearer " + token_wifi}, fixture, wireless, pin)
 
             fixture.enabled = False
             offline = wait_state(headers, lambda item: not item["obs"]["connected"])
@@ -295,13 +288,11 @@ def main():
             wait_state(headers, lambda item: item["obs"]["connected"])
             print("Caída y recuperación de OBS verificadas con Escritorio disponible.")
             stop(process)
-            process = start(exe, lan)
+            process = start(exe)
             state = wait_state(headers, lambda item: item["obs"]["connected"])
             assert state["desktop"][0]["name"] == "OBS de prueba" and state["desktop"][0]["icon"] == "star"
             assert state["obsButtons"][2]["detail"] == "Mic/Aux"
             action(headers, old, ok=False)
-            if lan:
-                get(wireless, "/api/state", headers={"Authorization": "Bearer " + token_wifi}, pin=pin)
             assert send(EDITOR, "/editor/revoke", "POST", headers=HEADERS)[0] == 204
             assert send(USB, "/api/state", headers=headers)[0] == 401
             print("Perfiles, destinos, autenticación, revocación y reinicio verificados.")

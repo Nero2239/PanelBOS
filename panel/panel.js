@@ -2,7 +2,7 @@
 const demo = document.documentElement.dataset.mode === 'demo';
 const $ = id => document.getElementById(id);
 const names = { desktop: 'Escritorio', obs: 'OBS' };
-const linkNames = { usb: 'USB', wifi: 'Wi-Fi', offline: 'PC desconectada' };
+const linkNames = { usb: 'USB', offline: 'PC desconectada' };
 const control = (id, label, glyph) => `<button type="button" id="${id}" aria-label="${label}" title="${label}">${icon(glyph)}</button>`;
 const meter = (key, label, glyph) => `<div class="metric">
   <div class="tile-line"><span>${icon(glyph)}${label}</span><output id="${key}-value" aria-label="${label}">—</output></div>
@@ -27,7 +27,18 @@ $('phonebox').innerHTML = `
     <section class="glass mascot-panel" id="mascot-panel" aria-labelledby="nozomi-title">
       <div class="mascot-label"><span class="kicker">Mascota</span><h2 id="nozomi-title">Nozomi</h2></div>
       <button type="button" class="mascot" id="nozomi" aria-label="Nozomi, consultar estado">
-        <span class="orb"></span><span class="portrait"><img src="nozomi.png" alt=""></span>
+        <span class="orb"></span><span class="portrait">
+          <svg class="nozomi-art" width="560" height="1024" viewBox="0 0 560 1024"
+               xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true">
+            <image href="nozomi.png" xlink:href="nozomi.png" width="560" height="1024"/>
+            <g class="nozomi-eyelids">
+              <path fill="#f7a5a3" d="M258 150Q269 141 288 148L289 152Q277 161 264 158Z"/>
+              <path fill="#f8a9a4" d="M309 147Q325 137 341 143L339 150Q323 157 313 153Z"/>
+              <path fill="none" stroke="#392354" stroke-width="2.6" stroke-linecap="round"
+                    d="M258 151Q270 159 288 151M311 150Q325 155 340 145"/>
+            </g>
+          </svg>
+        </span>
         <span class="spark">${icon('sparkle')}</span><span class="spark spark2">${icon('sparkle')}</span>
         <span id="mascot-message" class="pill mascot-message" role="status" hidden></span>
       </button>
@@ -63,12 +74,9 @@ $('phonebox').innerHTML = `
       <label class="toggle"><input type="checkbox" id="animate-nozomi" checked> Animaciones de Nozomi</label>
       ${demo ? `
         <label for="demo-link">Estado simulado</label>
-        <select id="demo-link"><option value="usb">USB</option><option value="wifi">Wi-Fi</option><option value="offline">PC desconectada</option></select>
+        <select id="demo-link"><option value="usb">USB</option><option value="offline">PC desconectada</option></select>
         <label class="toggle"><input type="checkbox" id="demo-obs" checked> OBS disponible</label>` : `
-        <label for="transport">Conexión</label>
-        <select id="transport"><option value="usb">USB por adb reverse</option><option value="wifi">Wi-Fi local</option></select>
-        <label id="host-label" hidden>IPv4 de Windows<input id="host" autocapitalize="none" spellcheck="false" inputmode="decimal" maxlength="15" placeholder="192.168.1.25"></label>
-        <label>Código de emparejamiento<input id="code" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="30"></label>
+        <label>Código de emparejamiento<input id="code" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="6" placeholder="000000"></label>
         <small class="status-note" id="pair-help">Genera un código en el editor de Windows.</small>
         <p class="status-note" id="pair-status" role="status"></p>`}
     </div>
@@ -86,7 +94,12 @@ $('phonebox').innerHTML = `
 const modelKey = demo ? 'phonebox-demo' : 'phonebox-live';
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(modelKey) || '{}') || {}; } catch {}
-const prefs = { profile: 'desktop', mascot: true, motion: true, transport: 'usb', host: '', links: {}, ...saved };
+const prefs = {
+  profile: saved.profile === 'obs' ? 'obs' : 'desktop',
+  mascot: saved.mascot !== false,
+  motion: saved.motion !== false,
+  token: saved.token || (saved.links && saved.links.usb && saved.links.usb.token) || ''
+};
 const save = () => { try { localStorage.setItem(modelKey, JSON.stringify(prefs)); } catch {} };
 
 const makeButton = (id, name, glyph, action = id, detail = null) =>
@@ -123,7 +136,7 @@ window.phoneBoxResponse = (id, status, body) => {
   catch { entry.finish({ status: 0, data: null }); }
 };
 
-function request(path, connection, payload) {
+function request(path, token, payload) {
   if (!window.PhoneBoxBridge) return Promise.resolve({ status: 0, data: null });
   return new Promise(resolve => {
     const id = String(++request.counter);
@@ -132,8 +145,7 @@ function request(path, connection, payload) {
       resolve({ status: 0, data: null });
     }, 8500);
     callbacks.set(id, { finish: resolve, timeout });
-    PhoneBoxBridge.request(id, connection.mode, connection.host || '', connection.pin || '',
-      connection.token || '', path, payload == null ? '' : JSON.stringify(payload));
+    PhoneBoxBridge.request(id, token, path, payload == null ? '' : JSON.stringify(payload));
   });
 }
 request.counter = 0;
@@ -273,22 +285,20 @@ function requestId() {
 
 async function poll() {
   if (demo || busy || polling || pairing) return;
-  const mode = prefs.transport;
-  const connection = prefs.links[mode];
-  if (!connection) { setLink('offline'); return; }
+  if (!prefs.token) { setLink('offline'); return; }
   polling = true;
   const version = generation;
   try {
-    const response = await request('/api/state', connection);
+    const response = await request('/api/state', prefs.token);
     if (generation !== version) return;
     if (response.status === 200 && response.data && response.data.system) {
       snapshot = response.data;
-      link = mode;
+      link = 'usb';
       render();
     } else {
       setLink('offline');
       if (response.status === 401) {
-        delete prefs.links[mode];
+        prefs.token = '';
         save();
         feedback('Genera un código nuevo para recuperar el enlace.');
       }
@@ -326,7 +336,7 @@ async function run(button, confirmed = false) {
     }
   }
   if (demo) { simulate(button, intent); return; }
-  const connection = prefs.links[prefs.transport];
+  const token = prefs.token;
   const version = generation;
   const payload = { session: snapshot.session, revision: snapshot.revision,
     requestId: requestId(), buttonId: button.id, intent };
@@ -334,9 +344,9 @@ async function run(button, confirmed = false) {
   feedback('Enviando solicitud…');
   render();
   try {
-    let reply = await request('/api/action', connection, payload);
+    let reply = await request('/api/action', token, payload);
     if (reply.status === 0 && version === generation)
-      reply = await request('/api/action', connection, payload);
+      reply = await request('/api/action', token, payload);
     if (version !== generation) return;
     if (reply.status === 200 && reply.data) feedback(reply.data.message, reply.data.ok);
     else {
@@ -391,68 +401,41 @@ if (demo) {
     render();
   }, 1600);
 } else {
-  $('transport').value = prefs.transport;
-  $('host').value = prefs.host;
-  function transportChanged() {
-    const wireless = $('transport').value === 'wifi';
-    $('host-label').hidden = !wireless;
-    $('code').placeholder = wireless ? '000000-HUELLA' : '000000';
-    $('pair-help').textContent = wireless ? 'Copia el código Wi-Fi completo del editor de Windows.'
-      : 'Ejecuta adb reverse y usa el código USB del editor.';
-  }
-  transportChanged();
-  $('transport').onchange = () => {
-    generation++;
-    prefs.transport = $('transport').value;
-    if (prefs.transport === 'wifi' && prefs.links.wifi) $('host').value = prefs.links.wifi.host;
-    $('pair-status').textContent = '';
-    setLink('offline');
-    save();
-    transportChanged();
-    void poll();
-  };
   $('forget').onclick = () => {
     generation++;
-    delete prefs.links[prefs.transport];
+    prefs.token = '';
     save();
     setLink('offline');
     $('pair-status').textContent = 'Enlace olvidado en este teléfono.';
   };
   $('pair').onclick = async () => {
     if (pairing || busy) return;
-    const mode = $('transport').value;
-    const code = $('code').value.trim().toUpperCase();
-    const host = $('host').value.trim();
+    const code = $('code').value.trim();
     const status = $('pair-status');
-    const [secret, pin = ''] = code.split('-');
-    if (!/^\d{6}$/.test(secret) || (mode === 'usb' && code !== secret) ||
-        (mode === 'wifi' && (!/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || !/^[A-F0-9]{20}$/.test(pin) ||
-          code !== secret + '-' + pin))) {
-      status.textContent = 'Revisa el código y la dirección del editor.';
+    if (!/^\d{6}$/.test(code)) {
+      status.textContent = 'Introduce los seis dígitos del editor de Windows.';
       return;
     }
     pairing = true;
-    $('pair').disabled = $('transport').disabled = $('forget').disabled = true;
+    $('pair').disabled = $('forget').disabled = true;
     generation++;
     setLink('offline');
     status.textContent = 'Conectando a Windows…';
-    const connection = { mode, host, pin };
     try {
-      const result = await request('/api/pair', connection, { code: secret });
+      const result = await request('/api/pair', '', { code });
       if (result.status !== 200 || !result.data || !result.data.token) {
-        status.textContent = (result.data && result.data.error) || 'Sin conexión. Revisa el cable, la IPv4 o el cortafuegos de Windows.';
+        status.textContent = (result.data && result.data.error) ||
+          'Sin conexión. Revisa PhoneBox, el cable de datos y la autorización USB.';
         return;
       }
-      prefs.transport = mode;
-      prefs.host = host;
-      prefs.links[mode] = { ...connection, token: result.data.token };
+      prefs.token = result.data.token;
       save();
       $('code').value = '';
       status.textContent = 'Teléfono emparejado.';
       $('settings-dialog').close();
     } finally {
       pairing = false;
-      $('pair').disabled = $('transport').disabled = $('forget').disabled = false;
+      $('pair').disabled = $('forget').disabled = false;
       void poll();
     }
   };
@@ -460,3 +443,25 @@ if (demo) {
   void poll();
 }
 render();
+
+const art = document.querySelector('.nozomi-art');
+const compactPortrait = matchMedia('(max-height:455px) and (min-width:550px)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function fitPortrait() {
+  art.setAttribute('preserveAspectRatio', compactPortrait.matches ? 'xMidYMin slice' : 'xMidYMid meet');
+}
+fitPortrait();
+window.addEventListener('resize', fitPortrait);
+
+function idleAnimation(name, minimum, variation) {
+  setTimeout(() => {
+    if (prefs.mascot && prefs.motion && !document.hidden && !reducedMotion.matches) {
+      const portrait = art.parentElement;
+      portrait.classList.add(name);
+      setTimeout(() => portrait.classList.remove(name), name === 'blink' ? 210 : 2400);
+    }
+    idleAnimation(name, minimum, variation);
+  }, minimum + Math.random() * variation);
+}
+idleAnimation('blink', 2900, 4000);
+idleAnimation('idle-shift', 8500, 9000);
