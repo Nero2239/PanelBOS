@@ -24,7 +24,6 @@ const glyphs = {
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   activity: '<path d="M2 12h5l3-7 4 14 3-7h5"/>',
   usb: '<path d="M12 20V3m-3 3 3-3 3 3m-3 11-5-4v-3m5 5 5-4V8"/><circle cx="12" cy="20" r="1.5"/><path d="M5.5 7h3v3h-3zm10-2h3v3h-3z"/>',
-  wifi: '<path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 4h.01"/>',
   sparkle: '<path d="M12 2c0 6 4 10 10 10-6 0-10 4-10 10 0-6-4-10-10-10 6 0 10-4 10-10Z"/>'
 };
 function icon(name) {

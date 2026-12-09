@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 
 namespace PhoneBox;
@@ -51,27 +50,9 @@ sealed class LocalStore
         File.Move(temp, path, overwrite: true);
     }
 
-    public X509Certificate2 Certificate()
-    {
-        var path = Path.Combine(directory, "wifi.pfx");
-        if (File.Exists(path))
-            return X509CertificateLoader.LoadPkcs12FromFile(path, "", X509KeyStorageFlags.UserKeySet);
-
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest("CN=PhoneBox", key, HashAlgorithmName.SHA256);
-        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
-        var san = new SubjectAlternativeNameBuilder();
-        san.AddDnsName("phonebox");
-        request.CertificateExtensions.Add(san.Build());
-        using var generated = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
-        var bytes = generated.Export(X509ContentType.Pfx, "");
-        WriteBytes("wifi.pfx", bytes);
-        return X509CertificateLoader.LoadPkcs12(bytes, "", X509KeyStorageFlags.UserKeySet);
-    }
 }
 
-sealed class Pairing(LocalStore store, string fingerprint)
+sealed class Pairing(LocalStore store)
 {
     readonly object gate = new();
     readonly HashSet<string> devices = store.Read("devices.json", new HashSet<string>());
@@ -86,8 +67,7 @@ sealed class Pairing(LocalStore store, string fingerprint)
             code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6");
             expires = DateTimeOffset.UtcNow.AddMinutes(5);
             attempts = 0;
-            var wireless = fingerprint.Length == 0 ? null : code + "-" + fingerprint;
-            return new { usb = code, wifi = wireless, expires };
+            return new { usb = code, expires };
         }
     }
 

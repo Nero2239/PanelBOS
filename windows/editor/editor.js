@@ -156,15 +156,13 @@ $('new-code').onclick = async () => {
   try {
     const codes = await api('pair', 'POST');
     $('codes').hidden = false;
-    $('wireless-code').hidden = !codes.wifi;
     setText('usb-code', codes.usb);
-    setText('wifi-code', codes.wifi ?? '');
     setText('pair-message', 'Código de un solo uso. Vence a las ' + new Date(codes.expires).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.');
   } catch (err) { setText('pair-message', err.message); }
 };
-for (const mode of ['usb','wifi']) $('copy-' + mode).onclick = async () => {
+$('copy-usb').onclick = async () => {
   try {
-    await navigator.clipboard.writeText($(mode + '-code').textContent);
+    await navigator.clipboard.writeText($('usb-code').textContent);
     setText('pair-message', 'Código copiado.');
   } catch { setText('pair-message', 'Selecciona el código para copiarlo.'); }
 };
@@ -190,9 +188,7 @@ async function start() {
     savedProfiles = structuredClone({ desktop: config.desktop, obs: config.obs });
     $('obs-port').value = config.obsPort;
     $('obs-password').value = config.obsPassword;
-    setText('usb-help', `USB · adb reverse tcp:${data.usbPort} tcp:${data.usbPort}`);
-    setText('wifi-help', data.wifiAddress ? `Wi-Fi · ${data.wifiAddress} · Puerto ${data.wifiPort}`
-      : 'Wi-Fi desactivado. Inicia PhoneBox con --lan y la IPv4 privada de esta PC.');
+    setText('usb-help', `USB · Detección automática con ADB · Puerto ${data.usbPort}`);
     showObs(data.obs);
     render();
     if (data.obs?.connected) await refreshCatalog();

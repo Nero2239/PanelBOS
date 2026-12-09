@@ -59,14 +59,14 @@ h2{font-size:clamp(15px,2.65vh,25px);letter-spacing:-.04em;line-height:1.15;colo
 .mascot-label h2{font-size:clamp(14px,2.8vh,28px)}
 .mascot{flex:1;z-index:1;min-height:105px;background:none;border:0;position:relative;isolation:isolate;padding:0;margin:4px;overflow:hidden}
 .portrait{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;justify-content:center}
-.portrait img{display:block;height:100%;max-width:100%;width:auto;object-fit:contain;-webkit-mask-image:radial-gradient(ellipse 69% 62% at 53% 50%,#000 53%,#000c 70%,transparent 97%);mask-image:radial-gradient(ellipse 69% 62% at 53% 50%,#000 53%,#000c 70%,transparent 97%);filter:drop-shadow(0 0 14px #b9fbf08a)}
+.portrait .nozomi-art{display:block;height:100%;max-width:100%;width:auto;-webkit-mask-image:radial-gradient(ellipse 69% 62% at 53% 50%,#000 53%,#000c 70%,transparent 97%);mask-image:radial-gradient(ellipse 69% 62% at 53% 50%,#000 53%,#000c 70%,transparent 97%);filter:drop-shadow(0 0 14px #b9fbf08a)}
 .orb{position:absolute;top:13%;right:14%;bottom:13%;left:14%;border-radius:50%;border:1px solid #bbffed8f;background:radial-gradient(ellipse,#9cf8f144,transparent 70%);box-shadow:0 0 55px #75fcf05c,inset 0 0 27px #b1fff22e}
 .spark{position:absolute;color:#c8fff3;filter:drop-shadow(0 0 5px #7cfff4);right:12%;top:20%}
 .spark2{left:10%;top:62%;font-size:.65rem}
 [data-link="offline"] .mascot .portrait{filter:saturate(.65);opacity:.74}
 [data-link="offline"] .orb{border-color:#b9c8e46e;box-shadow:inset 0 0 24px #afc6e42e}
 .mascot-panel[data-reaction="true"] .orb{border-color:#d3ffe8;box-shadow:0 0 55px #a4ffbfaa,inset 0 0 40px #aaffbc8c}
-.mascot-panel[data-reaction="true"] .portrait img{animation:react .65s ease-out}
+.mascot-panel[data-reaction="true"] .portrait .nozomi-art{animation:react .65s ease-out}
 @keyframes react{40%{transform:translateY(-5px) scale(1.035)}}
 [data-motion="off"] *,[data-motion="off"] *::before,[data-motion="off"] *::after{animation:none!important}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
@@ -108,7 +108,7 @@ input:not([type="checkbox"]),select{color:#f0fbff;background:#091e36;border:1px 
 @media(max-width:850px){.glass{border-radius:15px}.top-tools{gap:4px}.metrics,.actions{padding:9px}.grid{grid-template-columns:minmax(125px,.78fr) minmax(117px,1fr) minmax(225px,1.35fr)}}
 @media(max-width:620px){.top small{display:none}.top-tools .pill{padding:5px 7px}}
 @media(max-height:455px) and (min-width:550px){#phonebox{padding-top:6px;padding-bottom:5px;gap:6px}.top{padding-top:4px;padding-bottom:4px}.metrics,.actions{gap:5px}.metric{padding:5px 7px}.mascot-info{padding:4px 7px;margin-bottom:4px}.volume{padding:5px 7px}.volume-title{margin-bottom:3px}.volume-controls{margin-top:4px}.metric-list{gap:4px}.obs-details{display:flex;gap:7px;flex-wrap:wrap}.mascot-label .kicker{display:none}.footer{font-size:10px}}
-@media(max-height:455px) and (min-width:550px){.portrait img{width:195px;object-fit:cover;object-position:center top;-webkit-mask-image:radial-gradient(ellipse 70% 85% at 50% 39%,#000 42%,#000b 63%,transparent 91%);mask-image:radial-gradient(ellipse 70% 85% at 50% 39%,#000 42%,#000b 63%,transparent 91%)}.tile svg{min-width:22px;min-height:22px}}
+@media(max-height:455px) and (min-width:550px){.portrait .nozomi-art{width:195px;-webkit-mask-image:radial-gradient(ellipse 70% 85% at 50% 39%,#000 42%,#000b 63%,transparent 91%);mask-image:radial-gradient(ellipse 70% 85% at 50% 39%,#000 42%,#000b 63%,transparent 91%)}.tile svg{min-width:22px;min-height:22px}}
 @media(max-width:549px){.grid{grid-template-columns:1fr 1fr}.actions{grid-column:1/-1}.metric-list{min-height:185px}.action-grid{grid-auto-rows:minmax(73px,1fr)}.top small{display:none}.top-tools .pill{white-space:normal}.footer{flex-wrap:wrap}}
 
 /* WebView de Android anterior a Chromium 79. */
@@ -140,3 +140,13 @@ input:not([type="checkbox"]),select{color:#f0fbff;background:#091e36;border:1px 
   .dialog-actions button+button{margin-left:6px}
 }
 
+
+.nozomi-eyelids{opacity:0}
+[data-motion="on"] .portrait.blink .nozomi-eyelids{animation:nozomi-blink .19s both}
+[data-motion="on"] .portrait.idle-shift{animation:nozomi-idle 2.3s ease-in-out}
+@keyframes nozomi-blink{0%,100%{opacity:0}33%,60%{opacity:1}}
+@keyframes nozomi-idle{0%,100%{transform:translate(0,0) rotate(0)}46%{transform:translate(2px,-3px) rotate(.8deg)}}
+@media(prefers-reduced-motion:reduce){
+  [data-motion="on"] .portrait.blink .nozomi-eyelids,
+  [data-motion="on"] .portrait.idle-shift{animation:none}
+}
