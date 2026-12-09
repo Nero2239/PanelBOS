@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>PhoneBox · Editor de Windows</title>
+  <link rel="stylesheet" href="/editor.css">
+  <script src="/panel/icons.js" defer></script>
+  <script src="/editor.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="identity"><span class="mark" id="mark"></span><div><h1>PhoneBox</h1><p>Editor de Windows</p></div></div>
+      <a class="button" href="/panel/demo.html" target="_blank" rel="noopener">Abrir demostración</a>
+    </header>
+    <div class="settings-grid">
+      <section>
+        <h2>Vincular teléfono</h2>
+        <p id="usb-help"></p>
+        <p id="wifi-help"></p>
+        <div class="row"><button id="new-code" class="primary">Generar código</button><button id="revoke">Revocar enlaces</button></div>
+        <dl id="codes" hidden>
+          <div><dt>USB</dt><dd><code id="usb-code"></code><button id="copy-usb" aria-label="Copiar código USB">Copiar</button></dd></div>
+          <div id="wireless-code" hidden><dt>Wi-Fi</dt><dd><code id="wifi-code"></code><button id="copy-wifi" aria-label="Copiar código Wi-Fi">Copiar</button></dd></div>
+        </dl>
+        <p id="pair-message" role="status">Cada código sirve para un enlace y vence en cinco minutos.</p>
+      </section>
+      <section>
+        <h2>OBS WebSocket</h2>
+        <p id="obs-status" class="connection" role="status">Consultando OBS…</p>
+        <div class="obs-form">
+          <label>Puerto local<input type="number" id="obs-port" min="1" max="65535" required></label>
+          <label>Contraseña<input id="obs-password" type="password" maxlength="256" autocomplete="off"></label>
+        </div>
+        <div class="row"><button id="save-obs" class="primary">Guardar conexión</button><button id="refresh">Actualizar destinos</button></div>
+        <p id="obs-message" role="status">Habilita el servidor WebSocket en Herramientas de OBS.</p>
+      </section>
+    </div>
+    <section class="profiles">
+      <div class="profile-head">
+        <div><h2>Perfiles</h2><p>Los cambios guardados se sincronizan con el teléfono conectado.</p></div>
+        <button id="save-profiles" class="primary">Guardar perfiles</button>
+      </div>
+      <nav class="row tabs" aria-label="Perfiles">
+        <button id="desktop" aria-pressed="true">Escritorio</button>
+        <button id="obs" aria-pressed="false">OBS</button>
+      </nav>
+      <div id="buttons"></div>
+      <p id="profile-message" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>
