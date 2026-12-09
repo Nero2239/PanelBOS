@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+**/.gradle/
+**/build/
+android/local.properties
+dist/
+.build-home/
+*.jks
+*.keystore
