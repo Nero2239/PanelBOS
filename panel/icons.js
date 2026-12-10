@@ -1,5 +1,13 @@
 'use strict';
 const glyphs = {
+  discord: '<path d="M7 6 4 7c-2 3-3 7-2 10 2 1 4 2 6 2l1-2m8-11 3 1c2 3 3 7 2 10-2 1-4 2-6 2l-1-2M7 16c3 1 7 1 10 0M8 6c2 1 6 1 8 0"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/>',
+  headphones: '<path d="M4 14v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="12" width="5" height="7" rx="2"/><rect x="16" y="12" width="5" height="7" rx="2"/>',
+  camera: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/>',
+  hangup: '<path d="M3 16v-3c2-5 16-5 18 0v3h-5l-1-4H9l-1 4z"/>',
+  back: '<path d="m15 5-7 7 7 7"/>',
+  next: '<path d="m9 5 7 7-7 7"/>',
+  pause: '<path d="M9 5v14m6-14v14" stroke-width="3"/>',
+  spotify: '<circle cx="12" cy="12" r="9"/><path d="M6 9c4-1 8-1 12 1m-11 2c3-1 7-.5 10 1m-9 2c3-.5 5-.2 8 1"/>',
   box: '<rect x="6" y="3" width="12" height="18" rx="3"/><path d="M9 11h6m-3-3v6m-1 4h2"/>',
   cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 3v3m6-3v3m-6 12v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/>',
   ram: '<rect x="3" y="6" width="18" height="11" rx="2"/><path d="M7 10v3m5-3v3m5-3v3M7 17v3m5-3v3m5-3v3"/>',
@@ -29,4 +37,14 @@ const glyphs = {
 function icon(name) {
   return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">' +
     (Object.prototype.hasOwnProperty.call(glyphs, name) ? glyphs[name] : glyphs.bolt) + '</svg>';
+}
+
+function actionGroup(action) {
+  if (action.indexOf('spotify-') === 0) return 'Reproducción';
+  if (action === 'open') return 'Programas';
+  if (action === 'scene') return 'Escenas';
+  if (action === 'mic' || action === 'record') return 'Micrófono y grabación';
+  if (action === 'discord-sound') return 'Sonidos';
+  if (action.indexOf('discord-') === 0) return 'Llamada';
+  return 'Volumen de Windows';
 }

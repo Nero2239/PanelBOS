@@ -3,6 +3,7 @@ import base64
 import hashlib
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import socketserver
@@ -13,6 +14,7 @@ import sys
 import threading
 import time
 import uuid
+import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 EDITOR = "127.0.0.1:43171"
@@ -69,6 +71,9 @@ class ObsHandler(socketserver.StreamRequestHandler):
             data = request.get("requestData", {})
             result = True
             response = {}
+            if kind == "GetCurrentProgramScene" and self.server.slow:
+                self.server.waiting.set()
+                time.sleep(1.1)
             with self.server.guard:
                 if not self.server.enabled:
                     return
@@ -245,10 +250,33 @@ def stop(process):
 
 def main():
     exe = Path(sys.argv[1]).resolve()
+    TEST_DIR.mkdir(parents=True)
+    tone = TEST_DIR / "phonebox.wav"
+    with wave.open(str(tone), "wb") as wav:
+        wav.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+        wav.writeframes(b"".join(struct.pack("<h", int(700 * math.sin(2 * math.pi * 440 * i / 8000)))
+                                  for i in range(1600)))
+    (TEST_DIR / "profiles.json").write_text(json.dumps({
+        "desktop": [
+            {"id": i, "name": i, "icon": icon, "action": kind, "target": target}
+            for i, icon, kind, target in (
+                ("down", "minus", "down", ""), ("up", "plus", "up", ""), ("mute", "speaker", "mute", ""),
+                ("browser", "globe", "open", "browser"), ("files", "folder", "open", "explorer"), ("obs", "obs", "open", "obs")
+            )
+        ],
+        "obs": [
+            {"id": i, "name": i, "icon": icon, "action": kind, "target": ""}
+            for i, icon, kind in (("scene-a", "layers", "scene"), ("scene-b", "layers", "scene"),
+                                  ("mic", "mic", "mic"), ("record", "record", "record"))
+        ],
+        "obsPort": 4455, "obsPassword": ""
+    }), encoding="utf-8")
     with socketserver.ThreadingTCPServer(("127.0.0.1", 0), ObsHandler) as fixture:
         fixture.daemon_threads = True
         fixture.guard = threading.Lock()
         fixture.enabled = True
+        fixture.slow = False
+        fixture.waiting = threading.Event()
         fixture.state = {"scene": "Principal", "muted": False, "recording": False, "micChanges": 0}
         threading.Thread(target=fixture.serve_forever, daemon=True).start()
         process = start(exe)
@@ -259,6 +287,8 @@ def main():
             assert send(EDITOR, "/editor/pair", "POST")[0] == 403
             assert send(USB, "/api/state")[0] == 401
             config = get(EDITOR, "/editor/config")["config"]
+            assert len(config["discord"]) == 7, "El perfil Discord debe aparecer en configuraciones anteriores"
+            assert len(config["spotify"]) == 4, "El perfil Spotify debe aparecer en configuraciones anteriores"
             config.update(obsPort=fixture.server_address[1], obsPassword=OBS_PASSWORD)
             assert send(EDITOR, "/editor/config", "PUT", config, HEADERS)[0] == 204
             catalog = get(EDITOR, "/editor/catalog")
@@ -267,6 +297,10 @@ def main():
                 item["target"] = name
             config["desktop"].reverse()
             config["desktop"][0].update(name="OBS de prueba", icon="star")
+            config["discord"][0]["target"] = "Alt+F9"
+            config["discord"][-1].update(name="Prueba WAV", icon="star", target=str(tone))
+            config["discord"][-2:] = config["discord"][-2:][::-1]
+            config["spotify"][0].update(name="Pausa Spotify", icon="pause")
             # Abre un ejecutable efímero del sistema y verifica el acuse de Windows.
             next(item for item in config["desktop"] if item["id"] == "browser")["target"] = (
                 str(Path(os.environ["SystemRoot"]) / "System32" / "whoami.exe")
@@ -277,6 +311,34 @@ def main():
             token = get(USB, "/api/pair", method="POST", body={"code": code["usb"]})["token"]
             headers = {"Authorization": "Bearer " + token}
             assert send(USB, "/api/pair", "POST", {"code": code["usb"]})[0] == 403
+            state = wait_state(headers, lambda item: item["obs"]["connected"])
+            assert state["spotify"]["status"] in ("closed", "no-track", "unavailable", "playing", "paused")
+            assert state["discord"]["status"] in ("closed", "unknown")
+            if state["discord"]["status"] == "closed":
+                action(headers, action_payload(state, "discord-mute"), ok=False)
+                action(headers, action_payload(state, "discord-deafen"), ok=False)
+            assert "requiere" in action(headers, action_payload(state, "discord-leave"), ok=False)["message"].lower()
+            assert state["discordButtons"][-2]["detail"] == "Solo en la PC"
+            assert str(tone) not in json.dumps(state) and "Alt+F9" not in json.dumps(state)
+            assert "salida de la PC" in action(headers, action_payload(state, "discord-sound-2"))["message"]
+            print(f"Discord: migración, estado {state['discord']['status']}, acción restringida y WAV local verificados.")
+            # Una consulta OBS lenta no debe retener una acción local ni su confirmación.
+            volume = state["system"]["volume"]
+            if volume is not None:
+                increase = volume <= 90
+                fixture.slow = True
+                try:
+                    assert fixture.waiting.wait(4), "OBS simulado no inició la consulta lenta"
+                    before = time.monotonic()
+                    reply = action(headers, action_payload(state, "up" if increase else "down"))
+                    assert time.monotonic() - before < .85, "La consulta de OBS bloqueó el volumen"
+                    assert reply["system"]["volume"] == volume + (5 if increase else -5)
+                finally:
+                    fixture.slow = False
+                    actual = wait_state(headers, lambda item: True)
+                    if actual["system"]["volume"] != volume:
+                        action(headers, action_payload(state, "down" if increase else "up"))
+                print("Volumen inmediato con OBS ocupado y estado devuelto en el acuse.")
             old = exercise(headers, fixture, launch=True)
 
 
@@ -292,6 +354,10 @@ def main():
             state = wait_state(headers, lambda item: item["obs"]["connected"])
             assert state["desktop"][0]["name"] == "OBS de prueba" and state["desktop"][0]["icon"] == "star"
             assert state["obsButtons"][2]["detail"] == "Mic/Aux"
+            saved_discord = get(EDITOR, "/editor/config")["config"]["discord"]
+            assert saved_discord[0]["target"] == "Alt+F9"
+            assert saved_discord[-2] == config["discord"][-2]
+            assert state["spotifyButtons"][0]["name"] == "Pausa Spotify"
             action(headers, old, ok=False)
             assert send(EDITOR, "/editor/revoke", "POST", headers=HEADERS)[0] == 204
             assert send(USB, "/api/state", headers=headers)[0] == 401

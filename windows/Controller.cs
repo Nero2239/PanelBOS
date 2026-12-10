@@ -1,53 +1,107 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace PhoneBox;
 
 record PhoneAction(Guid Session, Guid Revision, Guid RequestId, string ButtonId, string? Intent);
-record ActionResult(bool Ok, string Message);
-record PhoneButton(string Id, string Name, string Icon, string Action, bool Configured, string? Detail);
+record ActionResult(bool Ok, string Message, SystemState? System = null, ObsState? Obs = null, SpotifyState? Spotify = null);
+record PhoneButton(string Id, string Name, string Icon, string Action, bool Configured, string? Detail, string? Reason = null);
 record PanelState(Guid Session, Guid Revision, SystemState System, ObsState Obs, PhoneButton[] Desktop,
-    PhoneButton[] ObsButtons);
+    PhoneButton[] ObsButtons, DiscordState Discord, PhoneButton[] DiscordButtons,
+    SpotifyState Spotify, PhoneButton[] SpotifyButtons);
 
-sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs) : BackgroundService
+sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, DiscordControls discord,
+    SpotifyControls spotify, ILogger<Controller> logger) : BackgroundService
 {
     public static readonly string[] Icons =
-        ["minus", "plus", "speaker", "globe", "folder", "obs", "layers", "mic", "record", "bolt", "star", "play"];
-    readonly SemaphoreSlim gate = new(1);
+        ["minus", "plus", "speaker", "globe", "folder", "obs", "layers", "mic", "record", "bolt", "star", "play",
+            "discord", "headphones", "camera", "hangup", "spotify", "back", "next", "pause"];
+    readonly SemaphoreSlim commands = new(1);
+    readonly SemaphoreSlim obsGate = new(1);
+    readonly SemaphoreSlim spotifyGate = new(1);
+    readonly object audioGate = new();
+    readonly bool trace = Environment.GetEnvironmentVariable("PHONEBOX_TRACE") == "1";
     readonly Dictionary<(string, Guid), ActionResult> requests = new();
     readonly Guid session = Guid.NewGuid();
-    Guid revision = Guid.NewGuid();
-    Settings config = store.Read("profiles.json", Settings.Default());
-    volatile PanelState? state;
-    public PanelState? State => state;
-    public Settings Config => Volatile.Read(ref config);
+    sealed record Profiles(Guid Revision, Settings Config, PhoneButton[] Desktop, PhoneButton[] Obs,
+        PhoneButton[] Discord, PhoneButton[] Spotify)
+    {
+        public static Profiles From(Settings config) => new(Guid.NewGuid(), config, config.Desktop.Select(Public).ToArray(),
+            config.Obs.Select(Public).ToArray(), config.Discord.Select(Public).ToArray(), config.Spotify.Select(Public).ToArray());
+    }
+    volatile Profiles profiles = Profiles.From(store.Read("profiles.json", Settings.Default()));
+    volatile SystemState? system;
+    volatile ObsState obsState = ObsState.Offline();
+    volatile DiscordState discordState = new("closed");
+    volatile SpotifyState spotifyState = SpotifyControls.Unavailable;
+    public PanelState? State
+    {
+        get
+        {
+            var current = profiles;
+            return system is { } metrics ? new(session, current.Revision, metrics, obsState, current.Desktop,
+                current.Obs, discordState, current.Discord, spotifyState, current.Spotify) : null;
+        }
+    }
+    public Settings Config => profiles.Config;
 
-    protected override async Task ExecuteAsync(CancellationToken stopping)
+    protected override Task ExecuteAsync(CancellationToken stopping) => Task.WhenAll(
+        Sample(TimeSpan.FromMilliseconds(800), () =>
+        {
+            lock (audioGate) system = windows.Read();
+            discordState = discord.Read();
+            return Task.CompletedTask;
+        }, stopping),
+        Sample(TimeSpan.FromMilliseconds(800), async () =>
+        {
+            await obsGate.WaitAsync(stopping);
+            try { obsState = await obs.Read(Config); }
+            finally { obsGate.Release(); }
+        }, stopping),
+        Sample(TimeSpan.FromMilliseconds(850), async () =>
+        {
+            await spotifyGate.WaitAsync(stopping);
+            try { spotifyState = await spotify.Read(); }
+            finally { spotifyGate.Release(); }
+        }, stopping));
+
+    static async Task Sample(TimeSpan interval, Func<Task> takeSample, CancellationToken stopping)
     {
         while (!stopping.IsCancellationRequested)
         {
-            await gate.WaitAsync(stopping);
-            try { await Refresh(); }
-            finally { gate.Release(); }
-            await Task.Delay(800, stopping);
+            await takeSample();
+            await Task.Delay(interval, stopping);
         }
     }
 
-    async Task Refresh()
+    static PhoneButton Public(PanelButton button)
     {
-        var system = windows.Read();
-        var obsState = await obs.Read(config);
-        state = new(session, revision, system, obsState, config.Desktop.Select(Public).ToArray(),
-            config.Obs.Select(Public).ToArray());
+        var reason = button.Action switch
+        {
+            "discord-leave" => DiscordControls.ApprovalRequired,
+            "discord-sound" when button.Target.Length == 0 => "Elige un WAV en Windows.",
+            "discord-sound" when !File.Exists(button.Target) => "Archivo WAV no disponible.",
+            "discord-mute" or "discord-deafen" when button.Target.Length == 0 => "Asigna el atajo en Windows.",
+            "scene" or "mic" when button.Target.Length == 0 => "Configurar en Windows",
+            _ => null
+        };
+        var detail = button.Action switch
+        {
+            "scene" or "mic" => button.Target,
+            "discord-sound" => DiscordControls.LocalAudio,
+            "discord-camera" => "En el cliente de Windows",
+            "discord-mute" or "discord-deafen" => "Estado sin confirmar",
+            _ => null
+        };
+        return new(button.Id, button.Name, button.Icon, button.Action, reason is null, detail, reason);
     }
-
-    static PhoneButton Public(PanelButton button) => new(button.Id, button.Name, button.Icon, button.Action,
-        button.Action is not ("scene" or "mic") || button.Target.Length > 0,
-        button.Action is "scene" or "mic" ? button.Target : null);
 
     public async Task<ActionResult> Perform(string token, PhoneAction action)
     {
-        await gate.WaitAsync();
+        var received = Stopwatch.GetTimestamp();
+        await commands.WaitAsync();
+        var started = Stopwatch.GetTimestamp();
         try
         {
             if (action.Session != session || action.RequestId == Guid.Empty)
@@ -56,24 +110,21 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs) 
             var key = (token, action.RequestId);
             if (requests.TryGetValue(key, out var sent)) return sent;
             if (requests.Count >= 20_000) return new(false, "Reinicia PhoneBox para continuar enviando acciones.");
-            if (action.Revision != revision)
+            var profile = profiles;
+            if (action.Revision != profile.Revision)
                 return new(false, "Cambió el perfil. Revisa los botones actualizados y vuelve a pulsar.");
 
-            var button = config.Desktop.Concat(config.Obs).FirstOrDefault(item => item.Id == action.ButtonId);
-            if (button is null || !Public(button).Configured) return new(false, "Acción sin configurar en Windows.");
+            var config = profile.Config;
+            var button = config.Desktop.Concat(config.Obs).Concat(config.Discord).Concat(config.Spotify)
+                .FirstOrDefault(item => item.Id == action.ButtonId);
+            if (button is null) return new(false, "Acción sin configurar en Windows.");
+            var advertised = Public(button);
+            if (!advertised.Configured) return new(false, advertised.Reason ?? "Acción sin configurar en Windows.");
 
             ActionResult result;
             try
             {
-                switch (button.Action)
-                {
-                    case "open": WindowsSystem.Open(button.Target); break;
-                    case "down":
-                    case "up":
-                    case "mute": windows.Audio(button.Action); break;
-                    default: await obs.Perform(config, button, action.Intent); break;
-                }
-                result = new(true, button.Action == "open" ? "Solicitud de apertura enviada." : "Acción confirmada.");
+                result = await ExecuteButton(config, button, action.Intent);
             }
             catch (Exception ex) when (ex is ObsRejected or IOException or Win32Exception or COMException)
             {
@@ -82,36 +133,88 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs) 
                 result = new(false, message);
             }
             requests.Add(key, result);
-            await Refresh();
+            var executed = Stopwatch.GetTimestamp();
+            if (trace) logger.LogInformation("Latency {Id} {Action} waitMs={Wait:F1} executeMs={Exec:F1} afterMs={After:F1}",
+                action.RequestId, button.Action, Stopwatch.GetElapsedTime(received, started).TotalMilliseconds,
+                Stopwatch.GetElapsedTime(started, executed).TotalMilliseconds, Stopwatch.GetElapsedTime(executed).TotalMilliseconds);
             return result;
         }
-        finally { gate.Release(); }
+        finally { commands.Release(); }
+    }
+
+    async Task<ActionResult> ExecuteButton(Settings config, PanelButton button, string? intent)
+    {
+        if (button.Action.StartsWith("discord-", StringComparison.Ordinal))
+            return new(true, discord.Perform(button));
+        if (button.Action.StartsWith("spotify-", StringComparison.Ordinal))
+        {
+            await spotifyGate.WaitAsync();
+            try
+            {
+                var message = await spotify.Perform(button.Action);
+                spotifyState = await spotify.Read();
+                return new(true, message, Spotify: spotifyState);
+            }
+            finally { spotifyGate.Release(); }
+        }
+        if (button.Action == "open")
+        {
+            WindowsSystem.Open(button.Target);
+            return new(true, "Solicitud de apertura enviada.");
+        }
+        if (button.Action is "up" or "down" or "mute")
+        {
+            lock (audioGate)
+            {
+                var (volume, muted) = windows.Audio(button.Action);
+                system = system is { } last ? last with { Volume = volume, Muted = muted } : windows.Read();
+                return new(true, "Acción confirmada.", System: system);
+            }
+        }
+        await obsGate.WaitAsync();
+        try
+        {
+            await obs.Perform(config, button, intent);
+            obsState = await obs.Read(config);
+            return new(true, "Acción confirmada.", Obs: obsState);
+        }
+        finally { obsGate.Release(); }
     }
 
     public async Task<ObsCatalog> Catalog()
     {
-        await gate.WaitAsync();
-        try { return await obs.Catalog(config); }
-        finally { gate.Release(); }
+        await obsGate.WaitAsync();
+        try { return await obs.Catalog(Config); }
+        finally { obsGate.Release(); }
     }
 
     public async Task Save(Settings candidate)
     {
-        await gate.WaitAsync();
+        await commands.WaitAsync();
         try
         {
+            var config = Config;
             if (candidate.ObsPort is < 1 or > 65535 || candidate.ObsPassword is null || candidate.ObsPassword.Length > 256)
                 throw new ArgumentException("Revisa el puerto o la contraseña de OBS.");
             Validate(candidate.Desktop, config.Desktop, Settings.Default().Desktop);
             Validate(candidate.Obs, config.Obs, Settings.Default().Obs);
+            Validate(candidate.Discord, config.Discord, Settings.Default().Discord);
+            Validate(candidate.Spotify, config.Spotify, Settings.Default().Spotify);
             var changed = candidate.Obs.Where(button =>
                 button.Action is "scene" or "mic" && button.Target.Length > 0 &&
                 button.Target != config.Obs.Single(old => old.Id == button.Id).Target).ToArray();
-            if (candidate.ObsPort != config.ObsPort || candidate.ObsPassword != config.ObsPassword)
-                obs.Dispose();
-            if (changed.Length > 0)
+            var reconnect = candidate.ObsPort != config.ObsPort || candidate.ObsPassword != config.ObsPassword;
+            if (!reconnect && changed.Length == 0)
             {
-                try
+                store.Write("profiles.json", candidate);
+                profiles = Profiles.From(candidate);
+                return;
+            }
+            await obsGate.WaitAsync();
+            try
+            {
+                if (reconnect) obs.Dispose();
+                if (changed.Length > 0)
                 {
                     var catalog = await obs.Catalog(candidate);
                     foreach (var button in changed)
@@ -121,19 +224,14 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs) 
                             throw new ArgumentException($"El destino de «{button.Name}» ya no está disponible en OBS.");
                     }
                 }
-                catch
-                {
-                    obs.Dispose();
-                    throw;
-                }
+                store.Write("profiles.json", candidate);
+                obsState = ObsState.Offline();
+                profiles = Profiles.From(candidate);
             }
-            try { store.Write("profiles.json", candidate); }
             catch { obs.Dispose(); throw; }
-            Volatile.Write(ref config, candidate);
-            revision = Guid.NewGuid();
-            await Refresh();
+            finally { obsGate.Release(); }
         }
-        finally { gate.Release(); }
+        finally { commands.Release(); }
     }
 
     static void Validate(PanelButton[] submitted, PanelButton[] current, PanelButton[] defaults)
@@ -154,7 +252,22 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs) 
                 (!Path.IsPathFullyQualified(button.Target) || !button.Target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
                 !File.Exists(button.Target)))
                 throw new ArgumentException($"Selecciona un ejecutable existente para «{button.Name}».");
-            if (button.Action is not ("open" or "scene" or "mic") && button.Target.Length > 0)
+            if (button.Action.StartsWith("discord-", StringComparison.Ordinal))
+            {
+                var oldTarget = current.Single(item => item.Id == button.Id).Target;
+                var valid = button.Action switch
+                {
+                    "discord-open" => button.Target is "voice" or "window",
+                    "discord-camera" => button.Target == "window",
+                    "discord-leave" => button.Target.Length == 0,
+                    "discord-mute" or "discord-deafen" => button.Target.Length == 0 || DiscordControls.TryShortcut(button.Target, out _),
+                    "discord-sound" => button.Target.Length == 0 || DiscordControls.IsSoundPath(button.Target) &&
+                        (button.Target == oldTarget || File.Exists(button.Target) && new FileInfo(button.Target).Length <= 20_000_000),
+                    _ => false
+                };
+                if (!valid) throw new ArgumentException($"Revisa el destino para «{button.Name}». Usa un WAV local de hasta 20 MB o un atajo válido.");
+            }
+            else if (button.Action is not ("open" or "scene" or "mic") && button.Target.Length > 0)
                 throw new ArgumentException("Ese control tiene un destino fijo.");
         }
     }

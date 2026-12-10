@@ -34,6 +34,9 @@ dd{display:flex;align-items:center;justify-content:space-between;gap:6px}
 code{color:#d7ffed;overflow-wrap:anywhere}
 .tabs{margin-bottom:8px}
 #buttons{display:grid;gap:6px}
+.button-group{font-size:13px;color:var(--mint);margin:8px 0 0}
+#discord-help{margin-bottom:6px}
+.target .order button{width:auto;padding:4px 8px}
 .button-row{display:grid;grid-template-columns:1.1fr minmax(115px,.7fr) 1.8fr auto;gap:8px;align-items:end;background:#0b273cb0;border:1px solid #609eba63;border-radius:10px;padding:7px 9px}
 .button-row input,.button-row select{width:100%}
 .target{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:end}

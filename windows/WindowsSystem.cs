@@ -51,7 +51,7 @@ sealed class WindowsSystem : IDisposable
         return new(cpu, ram, disk, drive.Name.TrimEnd('\\'), volume, muted);
     }
 
-    public void Audio(string action) => UseAudio(audio =>
+    public (int Volume, bool Muted) Audio(string action) => UseAudio(audio =>
     {
         var context = Guid.Empty;
         if (action == "mute")
@@ -65,7 +65,9 @@ sealed class WindowsSystem : IDisposable
             Marshal.ThrowExceptionForHR(audio.SetMasterVolumeLevelScalar(
                 Math.Clamp(current + (action == "up" ? .05f : -.05f), 0f, 1f), ref context));
         }
-        return true;
+        Marshal.ThrowExceptionForHR(audio.GetMasterVolumeLevelScalar(out var volume));
+        Marshal.ThrowExceptionForHR(audio.GetMute(out var mutedAfter));
+        return (Percent(volume * 100), mutedAfter);
     });
 
     public static void Open(string target)

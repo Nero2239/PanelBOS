@@ -3,6 +3,8 @@ package mx.phonebox;
 import android.app.Activity;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.util.Log;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -31,12 +33,16 @@ import java.util.concurrent.RejectedExecutionException;
 
 public final class MainActivity extends Activity {
     private static final String APP_HOST = "phonebox.local";
-    private final ExecutorService network = Executors.newSingleThreadExecutor();
+    private final ExecutorService commands = Executors.newSingleThreadExecutor();
+    private final ExecutorService status = Executors.newSingleThreadExecutor();
     private WebView view;
     private volatile boolean destroyed;
+    private boolean trace;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        trace = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            && getIntent().getBooleanExtra("trace", false);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         view = new WebView(this);
@@ -110,16 +116,31 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         destroyed = true;
-        network.shutdownNow();
+        commands.shutdownNow();
+        status.shutdownNow();
         view.removeJavascriptInterface("PhoneBoxBridge");
         view.destroy();
         super.onDestroy();
     }
 
     private final class Bridge {
+        @JavascriptInterface public boolean isTracing() { return trace; }
+
+        @JavascriptInterface public void timing(String message) {
+            if (trace && message.length() < 360) Log.i("PhoneBoxTiming", message);
+        }
+
         @JavascriptInterface public void request(String id, String token, String path, String payload) {
+            long queued = SystemClock.elapsedRealtime();
             try {
-                network.execute(() -> transmit(id, token, path, payload));
+                boolean reading = path.equals("/api/state") || path.startsWith("/api/spotify/cover/");
+                (reading ? status : commands).execute(() -> {
+                    long start = SystemClock.elapsedRealtime();
+                    transmit(id, token, path, payload);
+                    if (trace && path.equals("/api/action"))
+                        Log.i("PhoneBoxTiming", "bridge=" + id + " queueMs=" + (start - queued)
+                            + " roundtripMs=" + (SystemClock.elapsedRealtime() - start));
+                });
             } catch (RejectedExecutionException ignored) {
                 // La actividad ya se cerró.
             }
@@ -129,16 +150,17 @@ public final class MainActivity extends Activity {
     private void transmit(String id, String token, String path, String payload) {
         HttpURLConnection connection = null;
         try {
-            if (!path.equals("/api/pair") && !path.equals("/api/action") && !path.equals("/api/state"))
+            boolean reading = path.equals("/api/state") || path.matches("/api/spotify/cover/[a-f0-9]{32}");
+            if (!path.equals("/api/pair") && !path.equals("/api/action") && !reading)
                 throw new IOException("Ruta no disponible");
             connection = (HttpURLConnection) new URL("http://127.0.0.1:43170" + path).openConnection(Proxy.NO_PROXY);
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
-            connection.setConnectTimeout(2500);
-            connection.setReadTimeout(5400);
+            connection.setConnectTimeout(1200);
+            connection.setReadTimeout(reading ? 1800 : 5400);
             connection.setRequestProperty("Accept", "application/json");
             if (token.matches("[A-F0-9]{64}")) connection.setRequestProperty("Authorization", "Bearer " + token);
-            if (!path.equals("/api/state")) {
+            if (!reading) {
                 byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
                 if (bytes.length > 4096) throw new IOException("Solicitud demasiado grande");
                 connection.setRequestMethod("POST");

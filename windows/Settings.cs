@@ -6,6 +6,24 @@ namespace PhoneBox;
 record PanelButton(string Id, string Name, string Icon, string Action, string Target);
 record Settings(PanelButton[] Desktop, PanelButton[] Obs, int ObsPort, string ObsPassword)
 {
+    public PanelButton[] Spotify { get; init; } =
+    [
+        new("spotify-toggle", "Reproducir / Pausar", "play", "spotify-toggle", ""),
+        new("spotify-previous", "Anterior", "back", "spotify-previous", ""),
+        new("spotify-next", "Siguiente", "next", "spotify-next", ""),
+        new("spotify-open", "Abrir Spotify", "spotify", "spotify-open", "")
+    ];
+    public PanelButton[] Discord { get; init; } =
+    [
+        new("discord-mute", "Micrófono", "mic", "discord-mute", "Ctrl+Shift+M"),
+        new("discord-deafen", "Audio de llamada", "headphones", "discord-deafen", "Ctrl+Shift+D"),
+        new("discord-camera", "Cámara", "camera", "discord-camera", "window"),
+        new("discord-open", "Abrir llamada", "discord", "discord-open", "voice"),
+        new("discord-leave", "Salir", "hangup", "discord-leave", ""),
+        new("discord-sound-1", "Sonido 1", "play", "discord-sound", ""),
+        new("discord-sound-2", "Sonido 2", "play", "discord-sound", "")
+    ];
+
     public static Settings Default() => new(
     [
         new("down", "Bajar volumen", "minus", "down", ""),

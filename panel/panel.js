@@ -1,7 +1,11 @@
 'use strict';
 const demo = document.documentElement.dataset.mode === 'demo';
 const $ = id => document.getElementById(id);
-const names = { desktop: 'Escritorio', obs: 'OBS' };
+const names = { desktop: 'Escritorio', obs: 'OBS', discord: 'Discord', spotify: 'Spotify' };
+const spotifyNames = { closed: 'Spotify cerrado', 'no-track': 'Sin pista activa', unavailable: 'Estado no disponible',
+  playing: 'Reproduciendo', paused: 'En pausa' };
+const discordNames = { closed: 'Discord cerrado', idle: 'Sin llamada', active: 'Llamada activa',
+  incoming: 'Llamada entrante', unknown: 'Estado no disponible' };
 const linkNames = { usb: 'USB', offline: 'PC desconectada' };
 const control = (id, label, glyph) => `<button type="button" id="${id}" aria-label="${label}" title="${label}">${icon(glyph)}</button>`;
 const meter = (key, label, glyph) => `<div class="metric">
@@ -11,19 +15,18 @@ const meter = (key, label, glyph) => `<div class="metric">
 $('phonebox').innerHTML = `
   <header class="top glass">
     <div class="brand"><span class="brandmark">${icon('box')}</span><div><h1>PhoneBox</h1><small>Panel táctil para Windows</small></div></div>
+    <nav class="tabs" aria-label="Perfiles">
+      <button type="button" id="desktop-tab" aria-pressed="true">${icon('screen')} Escritorio</button>
+      <button type="button" id="obs-tab" aria-pressed="false">${icon('obs')} OBS</button>
+      <button type="button" id="discord-tab" aria-pressed="false">${icon('discord')} Discord</button>
+      <button type="button" id="spotify-tab" aria-pressed="false">${icon('spotify')} Spotify</button>
+    </nav>
     <div class="top-tools">
-      ${demo ? '<span class="pill simulated">Datos simulados</span>' : ''}
-      <span class="pill" id="active-profile">Escritorio</span>
       <span class="pill link-state" role="status"><i class="dot"></i><span id="link-state">PC desconectada</span></span>
       <button class="icon-btn" id="settings" aria-label="Ajustes" title="Ajustes">${icon('settings')}</button>
     </div>
   </header>
   <div class="grid">
-    <section class="glass metrics" id="metrics" aria-labelledby="metrics-title">
-      <div class="section-head">${icon('activity')}<h2 id="metrics-title">Rendimiento</h2></div>
-      <div class="metric-list">${meter('cpu','CPU','cpu')}${meter('ram','RAM','ram')}${meter('disk','Disco','disk')}</div>
-      <p class="metric-note" id="metric-note" role="status">Esperando datos de Windows</p>
-    </section>
     <section class="glass mascot-panel" id="mascot-panel" aria-labelledby="nozomi-title">
       <div class="mascot-label"><span class="kicker">Mascota</span><h2 id="nozomi-title">Nozomi</h2></div>
       <button type="button" class="mascot" id="nozomi" aria-label="Nozomi, consultar estado">
@@ -43,6 +46,11 @@ $('phonebox').innerHTML = `
         <span id="mascot-message" class="pill mascot-message" role="status" hidden></span>
       </button>
       <span id="mascot-info" class="pill mascot-info">PC desconectada</span>
+    </section>
+    <section class="glass metrics" id="metrics" aria-labelledby="metrics-title">
+      <div class="section-head">${icon('activity')}<h2 id="metrics-title">Rendimiento</h2></div>
+      <div class="metric-list">${meter('cpu','CPU','cpu')}${meter('ram','RAM','ram')}${meter('disk','Disco','disk')}</div>
+      <p class="metric-note" id="metric-note" role="status">Esperando datos de Windows</p>
       <div class="volume">
         <div class="volume-title"><span>Volumen de Windows</span><output id="volume-value" aria-label="Volumen de Windows">—</output></div>
         <div id="volume-track" class="track" aria-hidden="true"><i></i></div>
@@ -50,20 +58,39 @@ $('phonebox').innerHTML = `
       </div>
     </section>
     <section class="glass actions" aria-labelledby="actions-title">
-      <div class="actions-head"><div class="section-head">${icon('bolt')}<h2 id="actions-title">Acciones</h2></div></div>
-      <nav class="tabs" aria-label="Perfiles">
-        <button type="button" id="desktop-tab" aria-pressed="true">${icon('screen')} Escritorio</button>
-        <button type="button" id="obs-tab" aria-pressed="false">${icon('obs')} OBS</button>
-      </nav>
-      <div id="action-grid" class="action-grid"></div>
-      <div id="obs-details" class="obs-details" hidden>
-        <strong id="obs-state">OBS desconectado</strong>
-        <span id="scene-state"></span><span id="mic-state"></span><span id="record-state"></span>
+      <div class="actions-head">
+        <div class="actions-title">
+          <div class="section-head">${icon('bolt')}<h2 id="actions-title">Escritorio</h2></div>
+          <p id="discord-state" class="discord-status" role="status" hidden></p>
+        </div>
+        <nav class="pager" id="pager" aria-label="Páginas de acciones" hidden>
+          <button type="button" id="page-prev" aria-label="Página anterior">${icon('back')}</button>
+          <span id="page-count" role="status"></span>
+          <button type="button" id="page-next" aria-label="Página siguiente">${icon('next')}</button>
+        </nav>
+      </div>
+      <div id="controls-scroll" class="controls-scroll" tabindex="0" role="region" aria-label="Acciones del perfil">
+        <div id="obs-details" class="obs-details" hidden>
+          <strong id="obs-state">OBS desconectado</strong>
+          <span id="scene-state"></span><span id="mic-state"></span><span id="record-state"></span>
+        </div>
+        <div id="spotify-card" class="spotify-card" hidden>
+          <div class="cover">${icon('spotify')}<img id="spotify-art" alt="" hidden></div>
+          <div class="track-info">
+            <strong id="spotify-title"></strong><span id="spotify-artist"></span>
+            <span id="spotify-status" role="status"></span>
+            <div id="spotify-time" hidden>
+              <div id="spotify-progress" class="track" role="progressbar" aria-label="Avance de la canción"><i></i></div>
+              <span id="spotify-clock"></span>
+            </div>
+          </div>
+        </div>
+        <div id="action-grid"></div>
       </div>
     </section>
   </div>
   <footer class="footer">
-    <span>${icon('link')}<span id="hint"></span></span>
+    <span>${icon('link')}<span id="hint" role="status"></span></span>
     <span id="feedback" role="status"></span>
   </footer>
   <dialog class="glass" id="settings-dialog" aria-labelledby="settings-title">
@@ -75,7 +102,12 @@ $('phonebox').innerHTML = `
       ${demo ? `
         <label for="demo-link">Estado simulado</label>
         <select id="demo-link"><option value="usb">USB</option><option value="offline">PC desconectada</option></select>
-        <label class="toggle"><input type="checkbox" id="demo-obs" checked> OBS disponible</label>` : `
+        <label class="toggle"><input type="checkbox" id="demo-obs" checked> OBS disponible</label>
+        <label>Estado simulado de Discord
+          <select id="demo-discord"><option value="idle">Sin llamada</option><option value="active">Llamada activa</option>
+            <option value="incoming">Llamada entrante</option><option value="closed">Discord cerrado</option>
+            <option value="unknown">Estado no disponible</option></select>
+        </label>` : `
         <label>Código de emparejamiento<input id="code" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="6" placeholder="000000"></label>
         <small class="status-note" id="pair-help">Genera un código en el editor de Windows.</small>
         <p class="status-note" id="pair-status" role="status"></p>`}
@@ -89,13 +121,20 @@ $('phonebox').innerHTML = `
       <button type="button" class="soft" id="keep-recording" autofocus>Seguir grabando</button>
       <button type="button" class="soft danger" id="stop-recording">Detener grabación</button>
     </div>
+  </dialog>
+  <dialog class="glass" id="hangup-dialog" aria-labelledby="hangup-title">
+    <h2 id="hangup-title">¿Salir de la llamada?</h2>
+    <div class="dialog-actions">
+      <button type="button" class="soft" id="keep-call" autofocus>Continuar</button>
+      <button type="button" class="soft danger" id="end-call">Salir</button>
+    </div>
   </dialog>`;
 
 const modelKey = demo ? 'phonebox-demo' : 'phonebox-live';
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(modelKey) || '{}') || {}; } catch {}
 const prefs = {
-  profile: saved.profile === 'obs' ? 'obs' : 'desktop',
+  profile: Object.prototype.hasOwnProperty.call(names, saved.profile) ? saved.profile : 'desktop',
   mascot: saved.mascot !== false,
   motion: saved.motion !== false,
   token: saved.token || (saved.links && saved.links.usb && saved.links.usb.token) || ''
@@ -113,19 +152,46 @@ const obsButtons = [
   makeButton('scene-a','Escena principal','layers','scene','Principal'), makeButton('scene-b','Escena alterna','layers','scene','Alterna'),
   makeButton('mic','Micrófono','mic','mic','Mic/Aux'), makeButton('record','Grabación','record')
 ];
+const discordButtons = [
+  makeButton('discord-mute','Micrófono','mic'), makeButton('discord-deafen','Audio de llamada','headphones'),
+  makeButton('discord-camera','Cámara','camera'), makeButton('discord-open','Abrir llamada','discord'),
+  makeButton('discord-leave','Salir','hangup'),
+  makeButton('discord-sound-1','Sonido 1','play','discord-sound','Solo en la PC'),
+  makeButton('discord-sound-2','Sonido 2','play','discord-sound','Solo en la PC')
+];
+const spotifyButtons = [
+  makeButton('spotify-toggle','Reproducir / Pausar','play'), makeButton('spotify-previous','Anterior','back'),
+  makeButton('spotify-next','Siguiente','next'), makeButton('spotify-open','Abrir Spotify','spotify')
+];
+const demoTracks = [['Cristal azul','Nébula',204],['Luz de marea','Bruma',191],['Horizonte líquido','Nébula',228]];
+let demoTrack = 0;
 let snapshot = demo ? {
   system: { cpu: 32, ram: 58, disk: 17, volume: 64, muted: false },
   obs: { connected: true, scene: 'Principal', recording: false, micMuted: false },
-  desktop, obsButtons
+  discord: { status: 'idle', muted: false, deafened: false, camera: false },
+  spotify: { status: 'playing', title: demoTracks[0][0], artist: demoTracks[0][1], position: 62,
+    duration: demoTracks[0][2], canToggle: true, canPrevious: true, canNext: true },
+  desktop, obsButtons, discordButtons, spotifyButtons
 } : null;
 let link = demo ? 'usb' : 'offline';
 let busy = false;
 let polling = false;
 let pairing = false;
 let generation = 0;
+let pollEpoch = 0;
+let pendingId = '';
+let artLoading = false;
+let coverCache = { id: null, data: null, attempts: 0 };
 let tileSignature = '';
+let actionPage = 0;
+let pageCount = 1;
 let reactionTimer, messageTimer, reactionLabel;
 const callbacks = new Map();
+const tracing = !demo && window.PhoneBoxBridge && PhoneBoxBridge.isTracing && PhoneBoxBridge.isTracing();
+let touchedAt = 0;
+if (tracing) document.addEventListener('pointerdown', event => {
+  if (event.target.closest('button')) touchedAt = performance.now();
+}, true);
 
 window.phoneBoxResponse = (id, status, body) => {
   const entry = callbacks.get(id);
@@ -144,7 +210,7 @@ function request(path, token, payload) {
       callbacks.delete(id);
       resolve({ status: 0, data: null });
     }, 8500);
-    callbacks.set(id, { finish: resolve, timeout });
+    callbacks.set(id, { finish: response => resolve({ ...response, bridge: id }), timeout });
     PhoneBoxBridge.request(id, token, path, payload == null ? '' : JSON.stringify(payload));
   });
 }
@@ -156,13 +222,17 @@ function setLink(next) {
   reactionLabel = null;
   $('mascot-panel').dataset.reaction = 'false';
   if (next === 'offline' && $('stop-dialog').open) $('stop-dialog').close();
+  if (next === 'offline' && $('hangup-dialog').open) $('hangup-dialog').close();
   render();
 }
 
 function setMeter(key, value, label = null) {
   const output = $(key + '-value');
-  output.textContent = value == null ? '—' : (label || (value + '%'));
-  $(key + '-track').style.setProperty('--fill', (value == null ? 0 : value) + '%');
+  const text = value == null ? '—' : (label || (value + '%'));
+  if (output.textContent !== text) output.textContent = text;
+  const track = $(key + '-track');
+  const fill = (value == null ? 0 : value) + '%';
+  if (track.style.getPropertyValue('--fill') !== fill) track.style.setProperty('--fill', fill);
 }
 
 function statusLine() {
@@ -171,14 +241,33 @@ function statusLine() {
     if (!snapshot || !snapshot.obs.connected) return `${linkNames[link]} · OBS desconectado`;
     return `${linkNames[link]} · ${snapshot.obs.recording ? 'Grabando' : 'Sin grabación'}`;
   }
+  if (prefs.profile === 'discord') return discordLabel(discordStatus());
+  if (prefs.profile === 'spotify') return spotifyNames[spotifyStatus().status] || spotifyNames.unavailable;
   return `PC conectada por ${linkNames[link]}`;
 }
 
-function canUse(button) {
-  if (link === 'offline' || busy || !snapshot || button.configured === false) return false;
+function discordStatus() {
+  return link !== 'offline' && snapshot && snapshot.discord ? snapshot.discord.status : 'unknown';
+}
+
+function discordLabel(status) {
+  return discordNames[status] || discordNames.unknown;
+}
+
+function spotifyStatus() {
+  return link !== 'offline' && snapshot && snapshot.spotify || { status: 'unavailable' };
+}
+
+function canUse(button, ignoreBusy = false) {
+  if (link === 'offline' || (busy && !ignoreBusy) || !snapshot || button.configured === false) return false;
   if (['up','down','mute'].includes(button.action)) return snapshot.system.volume != null;
   if (button.action === 'mic') return snapshot.obs.connected && snapshot.obs.micMuted != null;
   if (['scene','record'].includes(button.action)) return snapshot.obs.connected;
+  if (['discord-mute','discord-deafen'].includes(button.action)) return discordStatus() !== 'closed';
+  if (button.action === 'discord-leave') return discordStatus() === 'active';
+  if (button.action === 'spotify-toggle') return spotifyStatus().canToggle;
+  if (button.action === 'spotify-previous') return spotifyStatus().canPrevious;
+  if (button.action === 'spotify-next') return spotifyStatus().canNext;
   return true;
 }
 
@@ -190,16 +279,19 @@ function render() {
   const obsAvailable = online && obs.connected;
   $('phonebox').dataset.link = link;
   $('phonebox').dataset.motion = prefs.motion ? 'on' : 'off';
-  $('active-profile').textContent = names[prefs.profile];
+  $('actions-title').textContent = names[prefs.profile];
   $('link-state').textContent = linkNames[link];
-  $('desktop-tab').setAttribute('aria-pressed', String(!active));
-  $('obs-tab').setAttribute('aria-pressed', String(active));
+  for (const key of Object.keys(names)) $(key + '-tab').setAttribute('aria-pressed', String(prefs.profile === key));
 
   $('metrics').dataset.stale = String(!online);
   $('metric-note').textContent = online ? 'Disco · actividad total' : snapshot ? 'Datos desactualizados' : 'Esperando datos de Windows';
   for (const key of ['cpu','ram','disk']) setMeter(key, system[key]);
   setMeter('volume', system.volume, system.muted ? `${system.volume}% · Silenciado` : null);
-  $('volume-mute').innerHTML = icon(system.muted ? 'muted' : 'speaker');
+  const muteIcon = system.muted ? 'muted' : 'speaker';
+  if ($('volume-mute').dataset.icon !== muteIcon) {
+    $('volume-mute').dataset.icon = muteIcon;
+    $('volume-mute').innerHTML = icon(muteIcon);
+  }
   $('volume-mute').setAttribute('aria-pressed', String(Boolean(system.muted)));
   $('volume-mute').setAttribute('aria-label', system.muted ? 'Restaurar salida' : 'Silenciar salida');
   for (const key of ['down','mute','up']) $('volume-' + key).disabled = !canUse({ action: key });
@@ -209,7 +301,6 @@ function render() {
   document.querySelector('.mascot-label').hidden = !prefs.mascot;
   $('mascot-info').textContent = reactionLabel || statusLine();
   if (!$('mascot-message').hidden) $('mascot-message').textContent = statusLine();
-  $('hint').textContent = demo ? 'Demostración interactiva' : online ? 'Enlace local activo' : 'Conecta desde Ajustes';
 
   $('obs-details').hidden = !active;
   $('obs-details').dataset.recording = String(Boolean(obsAvailable && obs.recording));
@@ -218,46 +309,162 @@ function render() {
   $('mic-state').textContent = obsAvailable ? `Micrófono · ${obs.micMuted == null ? 'sin configurar' : obs.micMuted ? 'silenciado' : 'activo'}` : '';
   $('record-state').textContent = obsAvailable ? (obs.recording ? '● Grabando' : 'Sin grabación') : '';
 
-  const buttons = active ? (snapshot ? snapshot.obsButtons : obsButtons) : (snapshot ? snapshot.desktop : desktop);
+  const status = discordStatus();
+  const discordActive = prefs.profile === 'discord';
+  $('discord-state').hidden = !discordActive;
+  $('discord-state').textContent = discordLabel(status);
+  const discordAlert = !discordActive && ['active','incoming'].includes(status);
+  $('discord-tab').dataset.alert = String(discordAlert);
+  $('discord-tab').setAttribute('aria-label', discordAlert ? `Discord · ${discordLabel(status)}` : 'Discord');
+  const hint = discordAlert ? `Discord · ${discordLabel(status)}` : online ? 'Enlace local activo' : 'Conecta desde Ajustes';
+  const linkHint = demo ? `Datos simulados · ${hint}` : hint;
+  if ($('hint').textContent !== linkHint) $('hint').textContent = linkHint;
+  const music = spotifyStatus();
+  renderSpotify(music);
+  const fallback = { desktop, obs: obsButtons, discord: discordButtons, spotify: spotifyButtons };
+  const buttonsForProfile = { desktop: 'desktop', obs: 'obsButtons', discord: 'discordButtons', spotify: 'spotifyButtons' };
+  let buttons = snapshot && snapshot[buttonsForProfile[prefs.profile]] || fallback[prefs.profile];
+  if (discordActive && demo && status === 'incoming')
+    buttons = [makeButton('discord-answer','Aceptar','check'), makeButton('discord-decline','Rechazar','close'), ...buttons];
+  const discord = snapshot && snapshot.discord || {};
   const views = buttons.map(button => ({
     ...button,
-    enabled: Boolean(canUse(button)),
+    enabled: Boolean(canUse(button, true)),
     selected: online && (button.action === 'mute' && system.muted || obsAvailable &&
-      (button.action === 'scene' && obs.scene === button.detail || button.action === 'mic' && obs.micMuted)),
+      (button.action === 'scene' && obs.scene === button.detail || button.action === 'mic' && obs.micMuted) ||
+      button.action === 'discord-mute' && discord.muted || button.action === 'discord-deafen' && discord.deafened ||
+      button.action === 'discord-camera' && discord.camera || button.action === 'spotify-toggle' && music.status === 'playing'),
+    playing: button.action === 'spotify-toggle' && music.status === 'playing',
     recording: Boolean(button.action === 'record' && obsAvailable && obs.recording)
   }));
-  const signature = JSON.stringify([prefs.profile, views]);
-  if (signature === tileSignature) return;
+  const groups = new Map();
+  for (const view of views) {
+    const group = actionGroup(view.action);
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(view);
+  }
+  const grouped = Array.from(groups.entries());
+  const pages = [];
+  if (grouped.length === 2 && grouped.every(([, items]) => items.length <= 3)) pages.push(grouped);
+  else for (const [group, items] of grouped)
+    for (let index = 0; index < items.length; index += 6) pages.push([[group, items.slice(index, index + 6)]]);
+  pageCount = Math.max(1, pages.length);
+  actionPage = Math.min(actionPage, pageCount - 1);
+  $('pager').hidden = pageCount === 1;
+  $('page-prev').disabled = actionPage === 0;
+  $('page-next').disabled = actionPage >= pageCount - 1;
+  const count = `${actionPage + 1} / ${pageCount}`;
+  if ($('page-count').textContent !== count) $('page-count').textContent = count;
+  const signature = JSON.stringify([prefs.profile, actionPage, views]);
+  if (signature === tileSignature) { paintPending(); return; }
   tileSignature = signature;
   const grid = $('action-grid');
-  grid.dataset.profile = prefs.profile;
   const focusedId = document.activeElement && document.activeElement.getAttribute('data-id');
+  const scroll = $('controls-scroll');
+  const offset = scroll.scrollTop;
   grid.textContent = '';
-  grid.append(...views.map(view => {
-    const tile = document.createElement('button');
-    tile.type = 'button';
-    tile.className = 'tile';
-    tile.dataset.id = view.id;
-    tile.dataset.active = String(Boolean(view.selected));
-    tile.dataset.recording = String(view.recording);
-    tile.disabled = !view.enabled;
-    tile.innerHTML = icon(view.recording && view.icon === 'record' ? 'stop' : view.icon);
-    const label = document.createElement('span');
-    label.textContent = view.name;
-    tile.append(label);
-    if (view.action === 'record' || view.configured === false || view.detail && !demo) {
-      const detail = document.createElement('small');
-      detail.textContent = view.action === 'record' ? (view.recording ? 'Detener' : 'Iniciar')
-        : view.configured === false ? 'Configurar en Windows' : view.detail;
-      tile.append(detail);
-    }
-    tile.addEventListener('click', () => run(view));
-    return tile;
-  }));
+  const page = pages[actionPage] || [];
+  grid.classList.toggle('split-actions', page.length === 2);
+  for (const [group, items] of page) {
+    const section = document.createElement('section');
+    section.className = 'action-group';
+    const heading = document.createElement('h3');
+    heading.textContent = group === 'Volumen de Windows' ? 'Volumen' : group;
+    const tiles = document.createElement('div');
+    tiles.className = 'action-grid';
+    tiles.append(...items.map(view => actionTile(view, status)));
+    section.append(heading, tiles);
+    grid.append(section);
+  }
+  scroll.scrollTop = offset;
   if (focusedId) {
-    const focused = Array.from(grid.children).find(tile => tile.dataset.id === focusedId);
+    const focused = Array.from(grid.querySelectorAll('.tile')).find(tile => tile.dataset.id === focusedId);
     if (focused) focused.focus({ preventScroll: true });
   }
+  paintPending();
+}
+
+function paintPending() {
+  document.querySelectorAll('#action-grid .tile').forEach(tile => {
+    const disabled = busy || tile.dataset.available !== 'true';
+    if (tile.disabled !== disabled) tile.disabled = disabled;
+    tile.classList.toggle('pending', tile.dataset.id === pendingId);
+  });
+  ['up','down','mute'].forEach(key => $('volume-' + key).classList.toggle('pending', pendingId === key));
+}
+
+function setText(id, value) {
+  const node = $(id);
+  if (node.textContent !== value) node.textContent = value;
+}
+
+function elapsed(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  return minutes + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+function renderSpotify(music) {
+  $('spotify-card').hidden = prefs.profile !== 'spotify';
+  if ($('spotify-card').hidden) return;
+  setText('spotify-title', music.title || '');
+  setText('spotify-artist', music.artist || '');
+  setText('spotify-status', spotifyNames[music.status] || spotifyNames.unavailable);
+  const hasProgress = Number.isFinite(music.position) && music.duration > 0;
+  $('spotify-time').hidden = !hasProgress;
+  if (hasProgress) {
+    $('spotify-progress').style.setProperty('--fill', (100 * music.position / music.duration) + '%');
+    $('spotify-progress').setAttribute('aria-valuemax', String(music.duration));
+    $('spotify-progress').setAttribute('aria-valuenow', String(music.position));
+    setText('spotify-clock', elapsed(music.position) + ' / ' + elapsed(music.duration));
+  }
+  const img = $('spotify-art');
+  const picture = coverCache.id && music.coverId === coverCache.id && coverCache.data;
+  img.hidden = !picture;
+  if (picture && img.getAttribute('src') !== picture) img.src = picture;
+  if (!picture && img.hasAttribute('src')) img.removeAttribute('src');
+}
+
+async function loadCover() {
+  const id = spotifyStatus().coverId;
+  if (demo || !id || prefs.profile !== 'spotify' || artLoading || polling) return;
+  if (coverCache.id !== id) coverCache = { id, data: null, attempts: 0 };
+  if (coverCache.data || coverCache.attempts >= 3) return;
+  artLoading = true;
+  coverCache.attempts++;
+  try {
+    const result = await request('/api/spotify/cover/' + id, prefs.token);
+    if (spotifyStatus().coverId === id && result.status === 200 && result.data &&
+        /^data:image\/(png|jpeg|webp);base64,/.test(result.data.data)) {
+      coverCache.data = result.data.data;
+      renderSpotify(spotifyStatus());
+    }
+  } finally { artLoading = false; }
+}
+
+function actionTile(view, status) {
+  const tile = document.createElement('button');
+  tile.type = 'button';
+  tile.className = 'tile';
+  tile.dataset.id = view.id;
+  tile.dataset.active = String(Boolean(view.selected));
+  tile.dataset.recording = String(view.recording);
+  tile.dataset.available = String(view.enabled);
+  tile.disabled = busy || !view.enabled;
+  tile.innerHTML = icon(view.recording && view.icon === 'record' ? 'stop'
+    : view.playing && view.icon === 'play' ? 'pause' : view.icon);
+  const label = document.createElement('span');
+  label.textContent = view.name;
+  tile.append(label);
+  const reason = view.reason || (view.action === 'discord-leave' && status !== 'active' ? 'Sin llamada activa'
+    : ['discord-mute','discord-deafen'].includes(view.action) && status === 'closed' ? 'Discord cerrado' : '');
+  if (view.action === 'record' || reason || view.configured === false || view.detail) {
+    const detail = document.createElement('small');
+    detail.textContent = view.action === 'record' ? (view.recording ? 'Detener' : 'Iniciar')
+      : reason || (view.configured === false ? 'Configurar en Windows' : view.detail);
+    tile.append(detail);
+  }
+  tile.addEventListener('click', () => run(view));
+  return tile;
 }
 
 function feedback(message, confirmed = false) {
@@ -284,13 +491,14 @@ function requestId() {
 }
 
 async function poll() {
-  if (demo || busy || polling || pairing) return;
+  if (demo || busy || polling || pairing || artLoading) return;
   if (!prefs.token) { setLink('offline'); return; }
   polling = true;
   const version = generation;
+  const epoch = pollEpoch;
   try {
     const response = await request('/api/state', prefs.token);
-    if (generation !== version) return;
+    if (generation !== version || epoch !== pollEpoch || busy) return;
     if (response.status === 200 && response.data && response.data.system) {
       snapshot = response.data;
       link = 'usb';
@@ -304,16 +512,29 @@ async function poll() {
       }
     }
   } finally { polling = false; }
+  void loadCover();
 }
 
 function simulate(button, intent) {
-  const { system, obs } = snapshot;
+  const { system, obs, discord, spotify } = snapshot;
   if (button.action === 'down') system.volume = Math.max(0, system.volume - 5);
   if (button.action === 'up') system.volume = Math.min(100, system.volume + 5);
   if (button.action === 'mute') system.muted = !system.muted;
   if (button.action === 'scene') obs.scene = button.detail;
   if (button.action === 'mic') obs.micMuted = !obs.micMuted;
   if (button.action === 'record') obs.recording = intent === 'start';
+  if (button.action === 'discord-mute') discord.muted = !discord.muted;
+  if (button.action === 'discord-deafen') discord.deafened = !discord.deafened;
+  if (button.action === 'discord-camera') discord.camera = !discord.camera;
+  if (button.action === 'discord-answer') discord.status = 'active';
+  if (['discord-leave','discord-decline'].includes(button.action)) discord.status = 'idle';
+  if (button.action === 'spotify-toggle') spotify.status = spotify.status === 'playing' ? 'paused' : 'playing';
+  if (['spotify-next','spotify-previous'].includes(button.action)) {
+    demoTrack = (demoTrack + (button.action === 'spotify-next' ? 1 : -1) + demoTracks.length) % demoTracks.length;
+    const [title, artist, duration] = demoTracks[demoTrack];
+    Object.assign(spotify, { title, artist, duration, position: 0 });
+  }
+  $('demo-discord').value = discord.status;
   feedback(button.action === 'open' ? 'Solicitud de apertura simulada.' : 'Acción simulada.', true);
   render();
 }
@@ -322,6 +543,10 @@ let pendingStop;
 async function run(button, confirmed = false) {
   if (!canUse(button)) return;
   let intent = null;
+  if (button.action === 'discord-leave' && !confirmed) {
+    $('hangup-dialog').showModal();
+    return;
+  }
   if (button.action === 'record') {
     if (confirmed && (!snapshot.obs.recording || !pendingStop || pendingStop.session !== snapshot.session ||
         pendingStop.revision !== snapshot.revision)) {
@@ -340,34 +565,70 @@ async function run(button, confirmed = false) {
   const version = generation;
   const payload = { session: snapshot.session, revision: snapshot.revision,
     requestId: requestId(), buttonId: button.id, intent };
+  const now = performance.now();
+  const touch = tracing && now - touchedAt < 1000 ? touchedAt : now;
+  let painted = null;
+  pollEpoch++;
   busy = true;
-  feedback('Enviando solicitud…');
+  pendingId = button.id;
+  feedback('Enviando…');
   render();
+  if (tracing) requestAnimationFrame(() => requestAnimationFrame(() => { painted = Math.round(performance.now() - touch); }));
   try {
-    let reply = await request('/api/action', token, payload);
-    if (reply.status === 0 && version === generation)
-      reply = await request('/api/action', token, payload);
+    const reply = await request('/api/action', token, payload);
     if (version !== generation) return;
-    if (reply.status === 200 && reply.data) feedback(reply.data.message, reply.data.ok);
+    if (reply.status === 200 && reply.data) {
+      for (const source of ['system','obs','spotify'])
+        if (reply.data[source]) snapshot[source] = reply.data[source];
+      const unconfirmed = button.action.indexOf('spotify-') === 0 ||
+        ['discord-mute','discord-deafen','discord-camera','discord-open'].includes(button.action);
+      feedback(reply.data.message, reply.data.ok && !unconfirmed);
+      if (tracing) {
+        const confirmedMs = Math.round(performance.now() - touch);
+        requestAnimationFrame(() => requestAnimationFrame(() =>
+          PhoneBoxBridge.timing(`id=${payload.requestId} action=${button.action} bridge=${reply.bridge} visualMs=${painted} confirmedMs=${confirmedMs} confirmedPaintMs=${Math.round(performance.now() - touch)}`)));
+      }
+    }
     else {
       setLink('offline');
-      feedback('No llegó la confirmación. Revisa el estado al reconectar.');
+      feedback('Sin confirmación. Comprueba el estado al reconectar antes de volver a pulsar.');
     }
   } finally {
+    pollEpoch++;
     busy = false;
-    await poll();
+    pendingId = '';
     render();
+    void poll();
   }
 }
 
 function setProfile(profile) {
+  if (prefs.profile !== profile) actionPage = 0;
   prefs.profile = profile;
   save();
   render();
+  $('controls-scroll').scrollTop = 0;
+  void loadCover();
 }
 
 $('desktop-tab').onclick = () => setProfile('desktop');
 $('obs-tab').onclick = () => setProfile('obs');
+$('discord-tab').onclick = () => setProfile('discord');
+$('spotify-tab').onclick = () => setProfile('spotify');
+function changePage(step) {
+  actionPage = Math.max(0, Math.min(actionPage + step, pageCount - 1));
+  $('controls-scroll').scrollTop = 0;
+  render();
+}
+$('page-prev').onclick = () => changePage(-1);
+$('page-next').onclick = () => changePage(1);
+$('keep-call').onclick = () => $('hangup-dialog').close();
+$('end-call').onclick = () => {
+  $('hangup-dialog').close();
+  const buttons = snapshot && snapshot.discordButtons || [];
+  const leave = buttons.find(button => button.action === 'discord-leave');
+  if (leave) void run(leave, true);
+};
 $('volume-down').onclick = () => run(desktop[0]);
 $('volume-up').onclick = () => run(desktop[1]);
 $('volume-mute').onclick = () => run(desktop[2]);
@@ -393,11 +654,14 @@ $('animate-nozomi').onchange = event => { prefs.motion = event.target.checked; s
 if (demo) {
   $('demo-link').onchange = event => setLink(event.target.value);
   $('demo-obs').onchange = event => { snapshot.obs.connected = event.target.checked; render(); };
+  $('demo-discord').onchange = event => { snapshot.discord.status = event.target.value; render(); };
   setInterval(() => {
     if (link === 'offline') return;
     const values = snapshot.system;
     values.cpu = 28 + Math.round(8 * Math.sin(Date.now() / 4600));
     values.disk = 14 + Math.round(7 * Math.cos(Date.now() / 3800));
+    if (snapshot.spotify.status === 'playing')
+      snapshot.spotify.position = Math.min(snapshot.spotify.duration, snapshot.spotify.position + 2);
     render();
   }, 1600);
 } else {
@@ -445,13 +709,7 @@ if (demo) {
 render();
 
 const art = document.querySelector('.nozomi-art');
-const compactPortrait = matchMedia('(max-height:455px) and (min-width:550px)');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-function fitPortrait() {
-  art.setAttribute('preserveAspectRatio', compactPortrait.matches ? 'xMidYMin slice' : 'xMidYMid meet');
-}
-fitPortrait();
-window.addEventListener('resize', fitPortrait);
 
 function idleAnimation(name, minimum, variation) {
   setTimeout(() => {

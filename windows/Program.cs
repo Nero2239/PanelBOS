@@ -37,6 +37,8 @@ builder.Services.AddSingleton(store);
 builder.Services.AddHostedService<UsbConnection>();
 builder.Services.AddSingleton<WindowsSystem>();
 builder.Services.AddSingleton<ObsClient>();
+builder.Services.AddSingleton<DiscordControls>();
+builder.Services.AddSingleton<SpotifyControls>();
 builder.Services.AddSingleton<Controller>();
 builder.Services.AddHostedService(services => services.GetRequiredService<Controller>());
 var app = builder.Build();
@@ -107,8 +109,9 @@ app.MapPut("/editor/config", async (Settings settings) =>
     { return Results.Json(new { error = ex.Message }, statusCode: 400); }
 });
 var picker = new SemaphoreSlim(1);
-app.MapPost("/editor/pick", async () =>
+app.MapPost("/editor/pick", async (string? kind) =>
 {
+    if (kind is not (null or "audio")) return Results.BadRequest();
     if (!await picker.WaitAsync(0)) return Results.Conflict();
     try
     {
@@ -119,8 +122,8 @@ app.MapPost("/editor/pick", async () =>
             {
                 using var dialog = new System.Windows.Forms.OpenFileDialog
                 {
-                    Title = "Elige el programa permitido en PhoneBox",
-                    Filter = "Programas de Windows (*.exe)|*.exe",
+                    Title = kind == "audio" ? "Elige un sonido local para PhoneBox" : "Elige el programa permitido en PhoneBox",
+                    Filter = kind == "audio" ? "Audio WAV (*.wav)|*.wav" : "Programas de Windows (*.exe)|*.exe",
                     CheckFileExists = true,
                     RestoreDirectory = true
                 };
@@ -140,6 +143,8 @@ app.MapPost("/editor/pick", async () =>
 app.MapPost("/api/pair", (PairCode request) => pairing.Pair(request.Code) is { } token
     ? Results.Json(new { token }) : Results.Json(new { error = "Código incorrecto, usado o vencido. Genera otro en Windows." }, statusCode: 403));
 app.MapGet("/api/state", () => controller.State is { } state ? Results.Json(state) : Results.StatusCode(503));
+app.MapGet("/api/spotify/cover/{id}", (string id, SpotifyControls spotify) =>
+    spotify.Cover(id) is { } cover ? Results.Json(cover) : Results.NotFound());
 app.MapPost("/api/action", async (PhoneAction action, HttpContext context) =>
     Results.Json(await controller.Perform((string)context.Items["token"]!, action)));
 
