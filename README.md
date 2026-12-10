@@ -146,6 +146,57 @@ En un teléfono y con OBS real, verifica lo siguiente por USB con el Wi-Fi apaga
 6. Abre el cliente oficial de Discord, entra a un canal de prueba y acciona los atajos de micrófono y ensordecimiento desde el teléfono. Comprueba el cambio dentro de Discord y **Atajo enviado** en PhoneBox. Repítelo con Discord minimizado y otra aplicación o un juego al frente, y comprueba que el foco no cambia. Verifica que **Cámara** sin atajo aparece como no disponible. Sal manualmente de la llamada. Prueba un sonido WAV y comprueba que Escritorio y OBS siguen disponibles tras cerrar Discord.
 7. Con Spotify y otro reproductor abiertos, pausa, reanuda y cambia de pista desde Android. Comprueba que el otro reproductor conserva su estado y que al efectuar un cambio en Spotify desde Windows se actualiza la ficha del teléfono.
 
+## Próximos cambios (pendientes de implementar)
+
+Nada de esta sección está implementado. Orden de trabajo: 0, 1, 2 y 3.
+
+### 0. Compilar y comprobar 0.2.0
+
+La rama `phonebox-0.2` no se ha compilado. Antes de agregar funciones: compilar el EXE y el APK, corregir errores, ejecutar `tests/smoke.py` y completar lo pendiente en **Estado de 0.2.0**.
+
+### 1. PhoneBox en segundo plano en la PC
+
+Objetivo: el teléfono detecta la PC sin que haya una ventana abierta. El editor solo sirve para cambiar botones y ajustes. Un proceso de PhoneBox debe seguir ejecutándose, porque es el que realiza las acciones.
+
+- Arrancar sin ventana, con icono en la bandeja del sistema (menú **Abrir editor** y **Salir**).
+- Opción **Iniciar con Windows** por usuario (por ejemplo, la clave `HKCU\...\Run`), activable desde el editor y la bandeja. No usar un servicio de Windows: no puede enviar teclas ni usar el audio de la sesión.
+- Cerrar la ventana del editor la oculta y no detiene PhoneBox (cambia el comportamiento actual).
+- Abrir `PhoneBox.exe` por segunda vez muestra el editor de la instancia que ya está en ejecución.
+
+Aceptación: tras reiniciar la PC y sin abrir nada, al conectar el USB el panel se conecta solo. No aparece ninguna ventana ni se roba el foco.
+
+### 2. WhatsApp en el panel
+
+Objetivo: ver, responder y enviar mensajes desde el panel.
+
+WhatsApp no ofrece una API oficial para cuentas personales. **No usar** bibliotecas no oficiales (Baileys, whatsapp-web.js ni similares) ni automatizar WhatsApp Web o Desktop: [sus condiciones](https://www.whatsapp.com/legal/terms-of-service) prohíben el acceso automatizado no autorizado y la cuenta puede quedar bloqueada.
+
+Enfoque: usar el WhatsApp oficial instalado en el mismo Android que muestra el panel. Si la cuenta está en otro teléfono, vincular el teléfono del panel como dispositivo adicional desde WhatsApp. El teléfono del panel necesita internet; el enlace con la PC sigue siendo solo USB.
+
+- Leer los mensajes entrantes con `NotificationListenerService`, solo del paquete de WhatsApp, con permiso concedido por la persona en Ajustes de Android.
+- Responder con la acción `RemoteInput` de la notificación.
+- Mensaje nuevo: abrir WhatsApp con el destinatario y el texto preparados (enlace `wa.me`). La persona pulsa **Enviar** en WhatsApp. No automatizar esa pulsación.
+- Limitación que se debe mostrar: solo aparecen mensajes que llegan como notificación mientras PhoneBox está activo. No hay historial, y los chats silenciados o ya abiertos pueden no aparecer.
+- Privacidad: los mensajes no se envían a la PC, no se guardan en disco ni en registros. Mostrarlos con `textContent`, nunca como HTML. Permitir ocultar la vista previa, útil al transmitir.
+
+Aceptación: llega un mensaje, aparece en el panel, la respuesta se recibe en el otro teléfono y funciona sin la PC conectada.
+
+### 3. Soundboard de Discord
+
+Objetivo: mostrar los sonidos de efectos disponibles en la llamada y reproducirlos desde el panel, para que los escuchen los demás. Los botones WAV actuales solo suenan en la PC.
+
+Ruta propuesta: RPC local de Discord con una aplicación propia en el Developer Portal. Sin aprobación, RPC solo funciona para la lista de testers de la aplicación (hasta 50), suficiente para uso personal ([documentación](https://docs.discord.com/developers/topics/rpc)). Los comandos `GET_SOUNDBOARD_SOUNDS` y `PLAY_SOUNDBOARD_SOUND` (permisos `rpc` y `rpc.voice.write`) aparecen en [documentación no oficial](https://docs.discord.food/topics/rpc), no en la oficial.
+
+- Primero, una prueba mínima: autorizar, listar los sonidos y reproducir uno en una llamada real. Si falla, detenerse y explicar el motivo antes de buscar otra ruta.
+- Guardar el secreto del cliente y los tokens solo en `%LOCALAPPDATA%\PhoneBox`, protegidos con DPAPI. Nunca en Git ni en Android.
+- No usar tokens de usuario, selfbots ni clientes modificados.
+- Paginar los sonidos en el perfil Discord y desactivar los que no se puedan usar, con el motivo.
+- Si la prueba funciona, evaluar usar el mismo RPC para confirmar el estado de micrófono y ensordecimiento.
+
+La [API para bots](https://docs.discord.com/developers/resources/soundboard) queda como alternativa solo para servidores propios: reproduce el sonido el bot, que debe estar en el canal de voz.
+
+Aceptación: otra persona en la llamada escucha el sonido elegido, sin que Discord tome el foco.
+
 ## Código
 
 - `panel/` contiene la interfaz compartida, la imagen frontal de Nozomi y el modo demo.
