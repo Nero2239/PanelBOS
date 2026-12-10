@@ -148,7 +148,7 @@ En un teléfono y con OBS real, verifica lo siguiente por USB con el Wi-Fi apaga
 
 ## Próximos cambios (pendientes de implementar)
 
-Nada de esta sección está implementado. Orden de trabajo: 0, 1, 2 y 3.
+Nada de esta sección está implementado. Orden de trabajo: 0, 1, 2, 3 y 4.
 
 ### 0. Compilar y comprobar 0.2.0
 
@@ -196,6 +196,79 @@ Ruta propuesta: RPC local de Discord con una aplicación propia en el Developer 
 La [API para bots](https://docs.discord.com/developers/resources/soundboard) queda como alternativa solo para servidores propios: reproduce el sonido el bot, que debe estar en el canal de voz.
 
 Aceptación: otra persona en la llamada escucha el sonido elegido, sin que Discord tome el foco.
+
+### 4. Rediseño Frutiger Aero
+
+Referencias en `docs/design/`: [Dashboard](docs/design/dashboard.jpg), [Discord](docs/design/discord.jpg), [Spotify](docs/design/spotify.jpg), [editor](docs/design/editor.jpg), [WhatsApp (boceto)](docs/design/whatsapp.png) y [estilos](docs/design/aero-theme.css). Las imágenes marcan el estilo; sus nombres, cifras, canciones y usuarios son de ejemplo y no deben aparecer en la app.
+
+**Framework.** El panel es HTML, CSS y JavaScript sin dependencias (`panel/`) dentro de un WebView. No agregar React ni un paso de compilación: los componentes JSX originales sirven solo como boceto. El editor sigue siendo WinForms nativo.
+
+**Compatibilidad.** El mínimo es Chromium 74. No usar `backdrop-filter` (76), `gap` en flexbox (84), `inset` (87), `?.` ni `??`. Simular el vidrio con degradados. Respetar la CSP actual (sin fuentes ni recursos externos).
+
+**Tamaño.** Diseñar para 740 × 360 y 568 × 320 con botones de al menos 48 × 48 px. Una sola barra superior (no cabecera más barra inferior). Paginar lo que no quepa. Revisar el contraste del texto.
+
+**Regla de datos.** Cada cifra, estado activo o lista sale de la PC o de Android. Si no hay dato, mostrar «—» u ocultar el control con su motivo. Nada de interruptores que solo cambian en pantalla.
+
+**Pestañas:** Escritorio (el «Dashboard»), OBS (se conserva), Discord, Spotify, WhatsApp y Ajustes. No agregar «Macros», «PED Companion» ni «Profiles» vacías.
+
+#### Escritorio
+
+| Elemento del diseño | Fuente real | Trabajo |
+| --- | --- | --- |
+| PED, TAP TO TALK, Voice Assist | `nozomi.png` y las reacciones actuales | Tocar muestra el estado, como hoy. No hay asistente de voz: quitar esos rótulos. |
+| Mood | Ninguna | Quitar. |
+| PC LINK, latencia | Estado del enlace USB | Mostrar latencia solo si se mide la ida y vuelta real. |
+| CPU, RAM, Disco | `system.cpu`, `ram`, `disk` (porcentajes) | Ya existen. Los GB de RAM requieren ampliar `SystemState`. |
+| GPU | Contadores «GPU Engine» de Windows (uso) | Nuevo. |
+| Temperaturas y ventilador | Windows no ofrece una API general | Ocultar hasta tener un sensor verificado en esta PC. |
+| System Volume (deslizador) | `system.volume` | Nueva acción con valor 0–100. |
+| Mic Gain | Entrada predeterminada de Windows (Core Audio) | Nuevo: leer y ajustar. |
+| Anterior, pausa, siguiente | Botones de Spotify | Ya existen. |
+| Stream Audio | Sin definición | Quitar hasta decidir qué debe controlar. |
+| Mute Mic, Discord, OBS REC, Spotify, Browser | Acciones actuales | Hoy cada perfil tiene sus botones: para mezclarlos en una cuadrícula 4 × 3 hay que permitir referencias a botones de otros perfiles. Conservar la confirmación de grabación. |
+| Task Mgr, Screenshot | Botones propios: `Ctrl+Shift+Esc` y `Win+Shift+S` | Se crean en el editor; comprobar en Windows. |
+| Sleep PC | Ninguna | Acción nueva con confirmación en el teléfono. |
+| Camera (de Windows) | URI `microsoft.windows.camera:` | «Abrir programa» hoy solo admite `.exe`. |
+| Lighting FX, PED Mood | Sin integración | Quitar. |
+| PED Settings, Custom Macro | Ajustes y editor actuales | PED Settings abre Ajustes. Los botones propios se crean en la PC. |
+
+El protocolo de acciones (`PhoneAction` y el puente Java) solo envía el identificador. Para deslizadores, agregar un valor validado en Windows y enviarlo al soltar.
+
+#### Spotify
+
+| Elemento | Fuente real | Trabajo |
+| --- | --- | --- |
+| Título, artista, portada, progreso, play/pausa | Sesión multimedia de Windows | Ya existen. |
+| Buscar posición, aleatorio, repetir | La misma sesión (`TryChangePlaybackPositionAsync`, `TryChangeShuffleActiveAsync`, `TryChangeAutoRepeatModeAsync`) | Nuevo. Desactivar si la sesión no lo admite. |
+| Volumen | Mezclador de Windows (volumen de la sesión de Spotify) | Nuevo. No es el deslizador interno de Spotify. |
+| Cola, Open Playlist, Shuffle All | [API web de Spotify](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) | Fase opcional: OAuth con PKCE e internet; el modo desarrollo [exige Premium y limita los usuarios](https://techcrunch.com/2026/02/06/spotify-changes-developer-mode-api-to-require-premium-accounts-limits-test-users/). Ocultar mientras no exista. |
+| Onda animada | Decoración | Animar solo si está reproduciendo. |
+
+#### Discord
+
+Depende de la prueba RPC del punto 3. Los comandos de voz están en la [documentación oficial](https://docs.discord.com/developers/topics/rpc).
+
+| Elemento | Fuente real |
+| --- | --- |
+| Canal y participantes | `GET_SELECTED_VOICE_CHANNEL` y eventos `VOICE_STATE_*` |
+| Quién habla | `SPEAKING_START` / `SPEAKING_STOP` |
+| Volumen por persona | `SET_USER_VOICE_SETTINGS` |
+| Voice Volume, Mic Gain, Mute, Deafen | `GET_VOICE_SETTINGS` / `SET_VOICE_SETTINGS` |
+| Disconnect | `SELECT_VOICE_CHANNEL` con canal nulo, con confirmación |
+| Soundboard | Punto 3 |
+| Camera, Share Screen, Overlay, Clips, Push To Talk, Invite, Mute Server, Deafen All | Sin ruta verificada: ocultar. Solo usar un atajo propio si Discord permite asignarlo. |
+
+Sin RPC autorizado, mostrar los controles actuales por atajo, sin participantes ni niveles.
+
+#### WhatsApp
+
+Seguir el punto 2 y el boceto. Las respuestas rápidas las define la persona en Ajustes; no vienen precargadas. Para escribir, usar una vista a pantalla completa con el campo arriba: el teclado horizontal tapa la mitad inferior.
+
+#### Editor de Windows
+
+Aplicar el estilo con controles WinForms, sin HTML. «Sync to Phone» es el **Guardar** actual. El enlace es USB: no mostrar Wi-Fi. La cuadrícula visual puede ser un `TableLayoutPanel` de botones junto al inspector actual (captura de atajo, programa, icono). Batería y latencia del teléfono solo si Android las reporta. No precargar los doce botones del boceto como si ya estuvieran configurados.
+
+Aceptación: capturas en el Moto Z2 de cada pestaña, sin texto de ejemplo, y con el panel desconectado mostrando «—».
 
 ## Código
 
