@@ -6,6 +6,8 @@ namespace PhoneBox;
 sealed class UsbConnection(ILogger<UsbConnection> logger) : BackgroundService
 {
     private const string Port = "tcp:43170";
+    // El editor lo muestra porque ya no hay consola.
+    public static string? Warning { get; private set; }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -24,7 +26,8 @@ sealed class UsbConnection(ILogger<UsbConnection> logger) : BackgroundService
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode is 2 or 3)
         {
-            logger.LogWarning("ADB no está instalado. Agrégalo al PATH o coloca platform-tools junto a PhoneBox.exe y reinicia.");
+            Warning = "ADB no está instalado. Agrégalo al PATH o coloca platform-tools junto a PhoneBox.exe y reinicia.";
+            logger.LogWarning("{Warning}", Warning);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }

@@ -2,16 +2,16 @@
   <PropertyGroup>
     <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <OutputType>WinExe</OutputType>
     <AssemblyName>PhoneBox</AssemblyName>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
     <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
-    <Version>0.1.4</Version>
+    <Version>0.2.0</Version>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="editor/**/*" LogicalName="editor/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="../panel/**/*" LogicalName="panel/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

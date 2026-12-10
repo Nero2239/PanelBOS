@@ -1,6 +1,6 @@
-# PhoneBox 0.1.4
+# PhoneBox 0.2.0
 
-Panel táctil horizontal para controlar una PC con Windows desde Android. Nozomi ocupa la cápsula de la izquierda. El centro reúne CPU, RAM, actividad de disco y el volumen de Windows. A la derecha, **Escritorio**, **OBS**, **Discord** y **Spotify** muestran hasta seis acciones por página en dos columnas. El único enlace del teléfono a la PC es el cable USB. La configuración se guarda en el editor de Windows.
+Panel táctil horizontal para controlar una PC con Windows desde Android. Nozomi ocupa la cápsula de la izquierda. El centro reúne CPU, RAM, actividad de disco y el volumen de Windows. A la derecha, **Escritorio**, **OBS**, **Discord** y **Spotify** muestran hasta seis acciones por página en dos columnas. El único enlace del teléfono a la PC es el cable USB. La configuración se guarda en el editor nativo de Windows. Si un perfil tiene más botones de los que caben, el panel los reparte en páginas.
 
 ## Ver la demostración
 
@@ -17,7 +17,7 @@ dotnet publish .\windows\PhoneBox.csproj -c Release -r win-x64 --self-contained 
 
 El resultado es `dist\windows\PhoneBox.exe`. Puedes copiar el ejecutable a la carpeta que elijas y abrirlo con doble clic. Una PC sin el SDK necesita **.NET Desktop Runtime 9** y **ASP.NET Core Runtime 9** de la misma arquitectura. Para un ejecutable con los runtimes incluidos, cambia `--self-contained false` por `--self-contained true`. Esa compilación puede descargar componentes desde NuGet. Para Windows ARM de 64 bits cambia `win-x64` por `win-arm64`.
 
-PhoneBox abre el editor en [127.0.0.1:43171](http://127.0.0.1:43171/). Deja la consola abierta mientras uses el panel. Para cerrarlo, pulsa `Ctrl+C` en la consola. Para actualizarlo, cierra PhoneBox y reemplaza el ejecutable con el de la siguiente versión.
+Al ejecutar `PhoneBox.exe` se abre el editor como ventana de Windows, sin consola ni navegador. Minimízalo para seguir usando el panel; al cerrarlo, PhoneBox termina. Para actualizarlo, ciérralo y reemplaza el ejecutable. En el primer arranque de 0.2.0 se copia `profiles.json` a `profiles.antes-0.2.json`; los botones y nombres guardados se conservan. El puerto local 43171 solo sirve la demostración.
 
 ## Generar e instalar en Android
 
@@ -54,21 +54,31 @@ El editor permite revocar los vínculos. Windows conserva perfiles, ajustes de O
 
 Usa **OBS WebSocket 5.x**, incluido en OBS Studio 28 o posterior. En OBS abre **Herramientas → Ajustes del servidor WebSocket**, habilita el servidor y copia el puerto y la contraseña al editor. El puerto predeterminado es **4455**. PhoneBox se enlaza a OBS mediante `127.0.0.1`. [Documentación de OBS WebSocket](https://github.com/obsproject/obs-websocket#readme).
 
-- Guarda la conexión. En **Perfiles → OBS**, elige dos escenas y una fuente de audio desde el catálogo de OBS. Si las cambiaste en OBS, pulsa **Actualizar destinos** y guarda el perfil.
-- En **Escritorio**, los destinos disponibles incluyen el navegador predeterminado (abre la demo local), el Explorador, OBS instalado en su ruta estándar y ejecutables seleccionados mediante **Elegir .exe…**. La confirmación de apertura indica que Windows recibió la solicitud.
-- Cambia nombres, iconos, orden dentro del grupo y destinos desde el editor. El volumen siempre está disponible en el centro. Los botones de escena y micrófono requieren un destino guardado. Android envía el identificador del botón y Windows toma su destino de la configuración local.
-- Toca a Nozomi para consultar el enlace o el estado del perfil. Su marco cambia con el enlace y muestra las confirmaciones dentro de la cápsula. Se conserva el retrato frontal de `panel/nozomi.png`, con los párpados animados y el movimiento del PR de USB. Puedes ocultarla o desactivar las animaciones en Ajustes.
+- En la pestaña **OBS** guarda la conexión y pulsa **Actualizar destinos**. Después, en **Botones y atajos → OBS**, elige las dos escenas y la fuente de audio.
+- Toca a Nozomi para consultar el enlace o el estado del perfil. `panel/nozomi.png` tiene fondo transparente.
+
+## Botones y atajos
+
+Elige un perfil y usa **Nuevo**, **Eliminar**, **Subir**, **Bajar**, **Probar** y **Guardar**. Los botones fijos se pueden renombrar y reordenar, pero no eliminar. Cada perfil admite hasta 48 botones. El orden se cambia dentro del mismo grupo del panel.
+
+- **Abrir programa**: elige un `.exe`.
+- **Enviar atajo**: haz clic en el campo y pulsa la combinación. Se admiten `Ctrl`, `Shift`, `Alt` y `Win` con letras, números, `F1`–`F24`, teclado numérico y teclas de navegación. Solo las teclas F pueden ir sin modificador.
+- **Atajo global**: envía las teclas sin cambiar de ventana. La aplicación debe tener registrado el mismo atajo como global. La ventana que esté delante también recibe las teclas, así que conviene una combinación que el juego no use.
+- **A la ventana activa**: si escribes una aplicación (nombre del proceso), el botón aparece como no disponible mientras otra esté al frente.
+- **Probar** da 3 segundos para cambiar a la ventana de destino antes de enviar un atajo.
+
+Android envía solo el identificador del botón; Windows resuelve la acción con su configuración local. Windows no permite que PhoneBox envíe teclas a un programa que se ejecuta como administrador.
 
 ## Discord
 
-Abre **Perfiles → Discord** en el editor. Si personalizas los atajos de micrófono y ensordecimiento, registra las mismas combinaciones en **Ajustes de usuario → Atajos de teclado** de Discord. PhoneBox admite `Ctrl`, `Shift` y `Alt` combinados con una letra, un número o una tecla F1–F12. Los atajos se envían después de confirmar que la ventana de Discord está en primer plano. Si Windows impide activarla, haz clic en Discord y vuelve a pulsar el botón. [Atajos de teclado de Discord](https://support.discord.com/hc/en-us/articles/31232432266647-Discord-Commands-Shortcuts-and-Navigation-Guide).
+Micrófono, Ensordecer y Cámara solo envían teclas: no abren, restauran ni enfocan Discord. Registra las mismas combinaciones en **Ajustes de usuario → Atajos de teclado** de Discord. Los predeterminados `Ctrl+Shift+M` y `Ctrl+Shift+D` funcionan en segundo plano en el cliente de escritorio, según [Discord](https://discord.com/blog/how-to-use-keyboard-shortcuts-on-discord-create-custom-keybinds). **Abrir Discord** es el único botón que trae la ventana al frente.
 
 | Función | Implementación | Estado real |
 | --- | --- | --- |
 | Micrófono de Discord | Atajo editable. Predeterminado `Ctrl+Shift+M`. El panel muestra **Atajo enviado**. | Sin confirmar. El micrófono de OBS y el audio de Windows son controles independientes. |
 | Audio de llamada | Atajo editable de ensordecimiento. Predeterminado `Ctrl+Shift+D`. El panel muestra **Atajo enviado**. | Sin confirmar. |
-| Cámara | Abre o activa Discord e indica que el video se controla desde la llamada en Windows. | Sin lectura ni cambio de video desde el panel. |
-| Abrir llamada | Activa Discord y, según el destino elegido, envía `Ctrl+Alt+A` para volver al canal de voz o abre la ventana. | Se informa el envío del atajo. |
+| Cámara | Sin atajo asignado aparece **No disponible en segundo plano**. Con un atajo que Discord reconozca, se envía como los anteriores. | Sin confirmar. |
+| Abrir Discord | Activa Discord y, según el destino elegido, envía `Ctrl+Alt+A` para volver al canal de voz o abre la ventana. | Se informa el envío del atajo. |
 | Salir | Botón deshabilitado con el motivo visible. La demo confirma antes de simular la salida. | Requiere acceso autorizado al estado y al control de voz. |
 | Sonidos | Dos botones editables con archivos **WAV locales de hasta 20 MB**. Windows los reproduce por su salida de audio. | PhoneBox confirma la solicitud de reproducción. El sonido se identifica como **Solo en la PC** y no se mezcla directamente en la llamada. |
 | Entrada, salida y llamada entrante | Detecta si el cliente está abierto en Windows. La demo incluye **Sin llamada**, **Llamada activa** y **Llamada entrante**. | Muestra **Discord cerrado** si el cliente está cerrado y **Estado no disponible** si está abierto. La detección de llamada y los botones de aceptar/rechazar requieren una integración autorizada y un evento verificable. |
@@ -82,6 +92,8 @@ Abre el cliente de escritorio de Spotify y reproduce una pista para que Windows 
 PhoneBox enumera las sesiones multimedia de Windows y compara su identificador con los identificadores de Spotify. La instalación de Microsoft Store usa `SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify`. Las acciones se envían a esa sesión concreta incluso cuando otro reproductor es el activo de Windows. **Abrir Spotify** usa el protocolo local del cliente. [Sesiones multimedia de Windows](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssession).
 
 ## Latencia de las acciones
+
+Cifras de la versión 0.1.4; no se han vuelto a medir en 0.2.0.
 
 Medianas en milisegundos, obtenidas en el mismo Moto Z2 con el cable USB, la misma PC y OBS configurado pero sin responder. Se enviaron cuatro cambios de volumen y tres reproducciones de un WAV del perfil Discord por versión. El WAV mide una acción local de ese perfil. Los atajos y la entrega de audio a Discord quedan fuera de estas cifras.
 
@@ -110,6 +122,14 @@ python .\tests\smoke.py .\dist\windows\PhoneBox.exe
 
 La prueba modifica temporalmente el volumen, lo restaura, reproduce un WAV breve y solicita abrir `whoami.exe`. Guarda configuraciones de prueba independientes en `dist\smoke-*`. Comprueba autenticación, métricas, audio, migración de perfiles, acciones OBS simuladas, límites de Discord, deduplicación y persistencia al reiniciar.
 
+### Estado de 0.2.0
+
+Comprobado fuera de Windows: la demostración en Chromium a 740 × 360, sin errores, con la paginación de botones propios; la transparencia de Nozomi sobre fondos turquesa y oscuro; y la alineación de los párpados.
+
+**Pendiente**: compilar el EXE y el APK; ejecutar `tests/smoke.py`; probar el editor nativo; comprobar en el Moto Z2 los botones propios antes y después de reiniciar; y, en una llamada real y dentro de un juego, que micrófono y ensordecimiento cambian sin que cambie el foco.
+
+### Comprobaciones de 0.1.4
+
 Se verificó la distribución a 740 × 360 y 568 × 320 en Chrome, con seis controles de Escritorio visibles en ambas resoluciones y botones de al menos 48 × 48 px. Se probaron la paginación de Discord y la ficha y los controles simulados de Spotify. En el Moto Z2 se conservó el vínculo USB al actualizar, se confirmó el envío de los dos atajos de Discord y se reprodujo un WAV en Windows. El cambio visible de los iconos de Discord requiere verificación dentro del cliente.
 
 - **USB físico.** Con el Wi-Fi apagado se observó la retirada del cable y el regreso del Moto Z2. PhoneBox repuso la regla USB, recuperó las métricas y mostró los botones de volumen disponibles con el vínculo existente. La prueba restauró el Wi-Fi al terminar.
@@ -123,7 +143,7 @@ En un teléfono y con OBS real, verifica lo siguiente por USB con el Wi-Fi apaga
 3. Cierra OBS y confirma **OBS desconectado**. Prueba un botón de Escritorio y vuelve a abrir OBS. Comprueba que el estado se actualiza.
 4. Corta el enlace de PhoneBox. Comprueba **PC desconectada**, **Datos desactualizados**, los controles deshabilitados y la reacción de Nozomi. Reconecta el cable y comprueba que se recupera el estado sin volver a emparejar ni ejecutar comandos.
 5. Cambia un nombre, icono, orden o destino desde Windows. Reinicia PhoneBox en los dos equipos y verifica los cambios y el vínculo guardado.
-6. Abre el cliente oficial de Discord, entra a un canal de prueba y acciona los atajos de micrófono y ensordecimiento desde el teléfono. Comprueba el cambio dentro de Discord y **Atajo enviado** en PhoneBox. Pulsa **Cámara** y verifica que puedas acceder a sus controles en Windows. Sal manualmente de la llamada. Prueba un sonido WAV y comprueba que Escritorio y OBS siguen disponibles tras cerrar Discord.
+6. Abre el cliente oficial de Discord, entra a un canal de prueba y acciona los atajos de micrófono y ensordecimiento desde el teléfono. Comprueba el cambio dentro de Discord y **Atajo enviado** en PhoneBox. Repítelo con Discord minimizado y otra aplicación o un juego al frente, y comprueba que el foco no cambia. Verifica que **Cámara** sin atajo aparece como no disponible. Sal manualmente de la llamada. Prueba un sonido WAV y comprueba que Escritorio y OBS siguen disponibles tras cerrar Discord.
 7. Con Spotify y otro reproductor abiertos, pausa, reanuda y cambia de pista desde Android. Comprueba que el otro reproductor conserva su estado y que al efectuar un cambio en Spotify desde Windows se actualiza la ficha del teléfono.
 
 ## Código

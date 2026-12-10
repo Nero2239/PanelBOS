@@ -4,23 +4,22 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using PhoneBox;
 
-const int usbPort = 43170, editorPort = 43171;
-var editorUrl = $"http://127.0.0.1:{editorPort}";
-if (args.Contains("--help"))
-{
-    Console.WriteLine("PhoneBox.exe [--no-editor]");
-    return;
-}
-
+// El puerto 43171 solo sirve la demostración. La API de configuración existe únicamente para las pruebas.
+const int usbPort = 43170, localPort = 43171;
+var localUrl = $"http://127.0.0.1:{localPort}";
+var headless = args.Contains("--no-editor");
+var testApi = Environment.GetEnvironmentVariable("PHONEBOX_TEST_API") == "1";
 var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneBox");
 var overrideDirectory = Environment.GetEnvironmentVariable("PHONEBOX_DATA_DIR");
 var store = new LocalStore(string.IsNullOrWhiteSpace(overrideDirectory) ? directory : overrideDirectory);
 using var instance = new Mutex(true, "Local\\PhoneBox", out var ownsInstance);
 if (!ownsInstance)
 {
-    Console.Error.WriteLine("PhoneBox ya está abierto en esta sesión.");
+    Report("PhoneBox ya está abierto en esta sesión.");
     return;
 }
+// Copia única de los perfiles anteriores antes de que esta versión escriba sobre ellos.
+store.Backup("profiles.json", "profiles.antes-0.2.json");
 var pairing = new Pairing(store);
 
 var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = [] });
@@ -31,7 +30,7 @@ builder.WebHost.ConfigureKestrel(options =>
     options.AddServerHeader = false;
     options.Limits.MaxRequestBodySize = 32_768;
     options.Listen(IPAddress.Loopback, usbPort, listen => listen.Protocols = HttpProtocols.Http1);
-    options.Listen(IPAddress.Loopback, editorPort, listen => listen.Protocols = HttpProtocols.Http1);
+    options.Listen(IPAddress.Loopback, localPort, listen => listen.Protocols = HttpProtocols.Http1);
 });
 builder.Services.AddSingleton(store);
 builder.Services.AddHostedService<UsbConnection>();
@@ -51,12 +50,12 @@ app.Use(async (context, next) =>
     context.Response.Headers.XFrameOptions = "DENY";
     var request = context.Request;
     var connection = context.Connection;
-    if (connection.LocalPort == editorPort)
+    if (connection.LocalPort == localPort)
     {
-        if (request.Host.Value != $"127.0.0.1:{editorPort}" ||
+        if (request.Host.Value != $"127.0.0.1:{localPort}" ||
             !IPAddress.IsLoopback(connection.RemoteIpAddress!) ||
             (request.Path.StartsWithSegments("/editor") && request.Method != "GET" &&
-             (request.Headers["Origin"] != editorUrl || request.Headers["X-PhoneBox-Editor"] != "1")))
+             (request.Headers["Origin"] != localUrl || request.Headers["X-PhoneBox-Editor"] != "1")))
         {
             context.Response.StatusCode = 403;
             return;
@@ -87,58 +86,25 @@ app.Use(async (context, next) =>
     await next(context);
 });
 
-app.MapGet("/", () => Asset("editor/index.html"));
-app.MapGet("/editor.js", () => Asset("editor/editor.js"));
-app.MapGet("/editor.css", () => Asset("editor/editor.css"));
 app.MapGet("/panel/{file}", (string file) => file is "demo.html" or "panel.js" or "panel.css" or "nozomi.png" or "icons.js"
     ? Asset("panel/" + file) : Results.NotFound());
-app.MapGet("/editor/config", () => Results.Json(new { config = controller.Config, icons = Controller.Icons,
-    usbPort, obs = controller.State?.Obs }));
-app.MapGet("/editor/status", () => Results.Json(controller.State?.Obs));
-app.MapPost("/editor/pair", () => Results.Json(pairing.NewCode()));
-app.MapPost("/editor/revoke", () => { pairing.Revoke(); return Results.NoContent(); });
-app.MapGet("/editor/catalog", async () =>
+if (testApi)
 {
-    try { return Results.Json(await controller.Catalog()); }
-    catch (ObsRejected ex) { return Results.Json(new { error = ex.Message }, statusCode: 409); }
-});
-app.MapPut("/editor/config", async (Settings settings) =>
-{
-    try { await controller.Save(settings); return Results.NoContent(); }
-    catch (Exception ex) when (ex is ArgumentException or ObsRejected)
-    { return Results.Json(new { error = ex.Message }, statusCode: 400); }
-});
-var picker = new SemaphoreSlim(1);
-app.MapPost("/editor/pick", async (string? kind) =>
-{
-    if (kind is not (null or "audio")) return Results.BadRequest();
-    if (!await picker.WaitAsync(0)) return Results.Conflict();
-    try
+    app.MapGet("/editor/config", () => Results.Json(new { config = controller.Config, icons = Controller.Icons }));
+    app.MapPost("/editor/pair", () => Results.Json(pairing.NewCode()));
+    app.MapPost("/editor/revoke", () => { pairing.Revoke(); return Results.NoContent(); });
+    app.MapGet("/editor/catalog", async () =>
     {
-        var result = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                using var dialog = new System.Windows.Forms.OpenFileDialog
-                {
-                    Title = kind == "audio" ? "Elige un sonido local para PhoneBox" : "Elige el programa permitido en PhoneBox",
-                    Filter = kind == "audio" ? "Audio WAV (*.wav)|*.wav" : "Programas de Windows (*.exe)|*.exe",
-                    CheckFileExists = true,
-                    RestoreDirectory = true
-                };
-                using var owner = new System.Windows.Forms.Form { TopMost = true, ShowInTaskbar = false, Opacity = 0 };
-                owner.Show();
-                result.SetResult(dialog.ShowDialog(owner) == System.Windows.Forms.DialogResult.OK ? dialog.FileName : null);
-            }
-            catch (Exception ex) { result.SetException(ex); }
-        }) { IsBackground = true };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        return Results.Json(new { path = await result.Task });
-    }
-    finally { picker.Release(); }
-});
+        try { return Results.Json(await controller.Catalog()); }
+        catch (ObsRejected ex) { return Results.Json(new { error = ex.Message }, statusCode: 409); }
+    });
+    app.MapPut("/editor/config", async (Settings settings) =>
+    {
+        try { await controller.Save(settings); return Results.NoContent(); }
+        catch (Exception ex) when (ex is ArgumentException or ObsRejected)
+        { return Results.Json(new { error = ex.Message }, statusCode: 400); }
+    });
+}
 
 app.MapPost("/api/pair", (PairCode request) => pairing.Pair(request.Code) is { } token
     ? Results.Json(new { token }) : Results.Json(new { error = "Código incorrecto, usado o vencido. Genera otro en Windows." }, statusCode: 403));
@@ -148,15 +114,36 @@ app.MapGet("/api/spotify/cover/{id}", (string id, SpotifyControls spotify) =>
 app.MapPost("/api/action", async (PhoneAction action, HttpContext context) =>
     Results.Json(await controller.Perform((string)context.Items["token"]!, action)));
 
-app.Lifetime.ApplicationStarted.Register(() =>
+try { await app.StartAsync(); }
+catch (IOException)
 {
-    Console.WriteLine($"Editor local: {editorUrl}");
-    Console.WriteLine($"USB: adb reverse tcp:{usbPort} tcp:{usbPort}");
-    if (args.Contains("--no-editor")) return;
-    try { using var browser = Process.Start(new ProcessStartInfo(editorUrl) { UseShellExecute = true }); }
-    catch (System.ComponentModel.Win32Exception) { }
+    Report($"No se pudieron abrir los puertos {usbPort} y {localPort}. Cierra la versión anterior de PhoneBox.");
+    return;
+}
+if (headless)
+{
+    await app.WaitForShutdownAsync();
+    return;
+}
+// WinForms necesita su propio hilo STA; Kestrel sigue atendiendo al teléfono en segundo plano.
+var window = new Thread(() =>
+{
+    System.Windows.Forms.Application.EnableVisualStyles();
+    System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
+    System.Windows.Forms.Application.SetHighDpiMode(HighDpiMode.SystemAware);
+    using var form = new EditorForm(controller, pairing);
+    System.Windows.Forms.Application.Run(form);
 });
-await app.RunAsync();
+window.SetApartmentState(ApartmentState.STA);
+window.Start();
+window.Join();
+await app.StopAsync();
+
+void Report(string message)
+{
+    if (headless) Console.Error.WriteLine(message);
+    else MessageBox.Show(message, "PhoneBox", MessageBoxButtons.OK, MessageBoxIcon.Information);
+}
 
 IResult Asset(string name)
 {

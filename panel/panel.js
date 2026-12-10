@@ -154,7 +154,7 @@ const obsButtons = [
 ];
 const discordButtons = [
   makeButton('discord-mute','Micrófono','mic'), makeButton('discord-deafen','Audio de llamada','headphones'),
-  makeButton('discord-camera','Cámara','camera'), makeButton('discord-open','Abrir llamada','discord'),
+  makeButton('discord-camera','Cámara','camera'), makeButton('discord-open','Abrir Discord','discord'),
   makeButton('discord-leave','Salir','hangup'),
   makeButton('discord-sound-1','Sonido 1','play','discord-sound','Solo en la PC'),
   makeButton('discord-sound-2','Sonido 2','play','discord-sound','Solo en la PC')
@@ -263,7 +263,7 @@ function canUse(button, ignoreBusy = false) {
   if (['up','down','mute'].includes(button.action)) return snapshot.system.volume != null;
   if (button.action === 'mic') return snapshot.obs.connected && snapshot.obs.micMuted != null;
   if (['scene','record'].includes(button.action)) return snapshot.obs.connected;
-  if (['discord-mute','discord-deafen'].includes(button.action)) return discordStatus() !== 'closed';
+  if (['discord-mute','discord-deafen','discord-camera'].includes(button.action)) return discordStatus() !== 'closed';
   if (button.action === 'discord-leave') return discordStatus() === 'active';
   if (button.action === 'spotify-toggle') return spotifyStatus().canToggle;
   if (button.action === 'spotify-previous') return spotifyStatus().canPrevious;
@@ -456,7 +456,7 @@ function actionTile(view, status) {
   label.textContent = view.name;
   tile.append(label);
   const reason = view.reason || (view.action === 'discord-leave' && status !== 'active' ? 'Sin llamada activa'
-    : ['discord-mute','discord-deafen'].includes(view.action) && status === 'closed' ? 'Discord cerrado' : '');
+    : ['discord-mute','discord-deafen','discord-camera'].includes(view.action) && status === 'closed' ? 'Discord cerrado' : '');
   if (view.action === 'record' || reason || view.configured === false || view.detail) {
     const detail = document.createElement('small');
     detail.textContent = view.action === 'record' ? (view.recording ? 'Detener' : 'Iniciar')
@@ -581,7 +581,7 @@ async function run(button, confirmed = false) {
       for (const source of ['system','obs','spotify'])
         if (reply.data[source]) snapshot[source] = reply.data[source];
       const unconfirmed = button.action.indexOf('spotify-') === 0 ||
-        ['discord-mute','discord-deafen','discord-camera','discord-open'].includes(button.action);
+        ['hotkey','discord-mute','discord-deafen','discord-camera','discord-open'].includes(button.action);
       feedback(reply.data.message, reply.data.ok && !unconfirmed);
       if (tracing) {
         const confirmedMs = Math.round(performance.now() - touch);

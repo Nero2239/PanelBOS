@@ -42,6 +42,7 @@ function icon(name) {
 function actionGroup(action) {
   if (action.indexOf('spotify-') === 0) return 'Reproducción';
   if (action === 'open') return 'Programas';
+  if (action === 'hotkey') return 'Atajos';
   if (action === 'scene') return 'Escenas';
   if (action === 'mic' || action === 'record') return 'Micrófono y grabación';
   if (action === 'discord-sound') return 'Sonidos';

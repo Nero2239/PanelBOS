@@ -1,9 +1,17 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace PhoneBox;
 
-record PanelButton(string Id, string Name, string Icon, string Action, string Target);
+record PanelButton(string Id, string Name, string Icon, string Action, string Target)
+{
+    // "global" (o vacío) envía el atajo siempre; "active" lo envía a la ventana activa.
+    public string Mode { get; init; } = "";
+    // Aplicación de referencia (nombre del proceso).
+    public string App { get; init; } = "";
+    [JsonIgnore] public bool IsCustom => Id.StartsWith("custom-", StringComparison.Ordinal);
+}
 record Settings(PanelButton[] Desktop, PanelButton[] Obs, int ObsPort, string ObsPassword)
 {
     public PanelButton[] Spotify { get; init; } =
@@ -17,8 +25,8 @@ record Settings(PanelButton[] Desktop, PanelButton[] Obs, int ObsPort, string Ob
     [
         new("discord-mute", "Micrófono", "mic", "discord-mute", "Ctrl+Shift+M"),
         new("discord-deafen", "Audio de llamada", "headphones", "discord-deafen", "Ctrl+Shift+D"),
-        new("discord-camera", "Cámara", "camera", "discord-camera", "window"),
-        new("discord-open", "Abrir llamada", "discord", "discord-open", "voice"),
+        new("discord-camera", "Cámara", "camera", "discord-camera", ""),
+        new("discord-open", "Abrir Discord", "discord", "discord-open", "voice"),
         new("discord-leave", "Salir", "hangup", "discord-leave", ""),
         new("discord-sound-1", "Sonido 1", "play", "discord-sound", ""),
         new("discord-sound-2", "Sonido 2", "play", "discord-sound", "")
@@ -39,6 +47,15 @@ record Settings(PanelButton[] Desktop, PanelButton[] Obs, int ObsPort, string Ob
         new("mic", "Micrófono", "mic", "mic", ""),
         new("record", "Grabación", "record", "record", "")
     ], 4455, "");
+
+    // Adapta perfiles guardados por versiones anteriores sin perder botones ni nombres propios.
+    public Settings Migrate() => this with
+    {
+        Discord = Discord.Select(button =>
+            button.Action == "discord-camera" && button.Target == "window" ? button with { Target = "" }
+            : button.Id == "discord-open" && button.Name == "Abrir llamada" ? button with { Name = "Abrir Discord" }
+            : button).ToArray()
+    };
 }
 
 sealed class LocalStore
@@ -58,6 +75,13 @@ sealed class LocalStore
             ?? throw new InvalidDataException($"El archivo {name} está vacío.") : fallback;
     }
 
+    public void Backup(string name, string copy)
+    {
+        var source = Path.Combine(directory, name);
+        var target = Path.Combine(directory, copy);
+        if (File.Exists(source) && !File.Exists(target)) File.Copy(source, target);
+    }
+
     public void Write<T>(string name, T value) => WriteBytes(name, JsonSerializer.SerializeToUtf8Bytes(value, Json));
 
     void WriteBytes(string name, byte[] bytes)
@@ -70,6 +94,8 @@ sealed class LocalStore
 
 }
 
+record PairingCode(string Usb, DateTimeOffset Expires);
+
 sealed class Pairing(LocalStore store)
 {
     readonly object gate = new();
@@ -78,14 +104,14 @@ sealed class Pairing(LocalStore store)
     DateTimeOffset expires;
     int attempts;
 
-    public object NewCode()
+    public PairingCode NewCode()
     {
         lock (gate)
         {
             code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6");
             expires = DateTimeOffset.UtcNow.AddMinutes(5);
             attempts = 0;
-            return new { usb = code, expires };
+            return new(code, expires);
         }
     }
 

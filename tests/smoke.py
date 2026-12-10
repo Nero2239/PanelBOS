@@ -227,7 +227,7 @@ def start(exe):
     TEST_DIR.mkdir(parents=True, exist_ok=True)
     with (TEST_DIR / "server.log").open("ab") as log:
         process = subprocess.Popen([str(exe), "--no-editor"],
-                                   env={**os.environ, "PHONEBOX_DATA_DIR": str(TEST_DIR)}, stdout=log, stderr=log)
+                                   env={**os.environ, "PHONEBOX_DATA_DIR": str(TEST_DIR), "PHONEBOX_TEST_API": "1"}, stdout=log, stderr=log)
     try:
         for _ in range(60):
             if process.poll() is not None:
@@ -281,9 +281,10 @@ def main():
         threading.Thread(target=fixture.serve_forever, daemon=True).start()
         process = start(exe)
         try:
-            for path in ("/", "/panel/demo.html", "/panel/panel.js", "/panel/nozomi.png"):
+            for path in ("/panel/demo.html", "/panel/panel.js", "/panel/nozomi.png"):
                 assert get(EDITOR, path), path
             assert send(USB, "/editor/config")[0] == 404
+            assert send(EDITOR, "/")[0] == 404, "El editor HTML ya no debe existir"
             assert send(EDITOR, "/editor/pair", "POST")[0] == 403
             assert send(USB, "/api/state")[0] == 401
             config = get(EDITOR, "/editor/config")["config"]
@@ -301,6 +302,13 @@ def main():
             config["discord"][-1].update(name="Prueba WAV", icon="star", target=str(tone))
             config["discord"][-2:] = config["discord"][-2:][::-1]
             config["spotify"][0].update(name="Pausa Spotify", icon="pause")
+            program = str(Path(os.environ["SystemRoot"]) / "System32" / "whoami.exe")
+            config["spotify"] += [
+                {"id": "custom-prueba-programa", "name": "Programa propio", "icon": "star", "action": "open",
+                 "target": program, "mode": "", "app": ""},
+                {"id": "custom-prueba-atajo", "name": "Atajo propio", "icon": "bolt", "action": "hotkey",
+                 "target": "Ctrl+Shift+F12", "mode": "active", "app": "aplicacion-que-no-existe"},
+            ]
             # Abre un ejecutable efímero del sistema y verifica el acuse de Windows.
             next(item for item in config["desktop"] if item["id"] == "browser")["target"] = (
                 str(Path(os.environ["SystemRoot"]) / "System32" / "whoami.exe")
@@ -321,6 +329,15 @@ def main():
             assert state["discordButtons"][-2]["detail"] == "Solo en la PC"
             assert str(tone) not in json.dumps(state) and "Alt+F9" not in json.dumps(state)
             assert "salida de la PC" in action(headers, action_payload(state, "discord-sound-2"))["message"]
+            custom = {item["id"]: item for item in state["spotifyButtons"]}
+            assert custom["custom-prueba-atajo"]["configured"] is False
+            assert "al frente" in custom["custom-prueba-atajo"]["reason"]
+            assert "Ctrl+Shift+F12" not in json.dumps(state) and "whoami" not in json.dumps(state)
+            action(headers, action_payload(state, "custom-prueba-atajo"), ok=False)
+            action(headers, action_payload(state, "custom-prueba-programa"))
+            camera = next(item for item in state["discordButtons"] if item["id"] == "discord-camera")
+            assert camera["configured"] is False and "segundo plano" in camera["reason"]
+            print("Botones propios: programa abierto y atajo de ventana activa bloqueado sin cambiar el foco.")
             print(f"Discord: migración, estado {state['discord']['status']}, acción restringida y WAV local verificados.")
             # Una consulta OBS lenta no debe retener una acción local ni su confirmación.
             volume = state["system"]["volume"]
@@ -358,6 +375,7 @@ def main():
             assert saved_discord[0]["target"] == "Alt+F9"
             assert saved_discord[-2] == config["discord"][-2]
             assert state["spotifyButtons"][0]["name"] == "Pausa Spotify"
+            assert [item["id"] for item in state["spotifyButtons"][-2:]] == ["custom-prueba-programa", "custom-prueba-atajo"]
             action(headers, old, ok=False)
             assert send(EDITOR, "/editor/revoke", "POST", headers=HEADERS)[0] == 204
             assert send(USB, "/api/state", headers=headers)[0] == 401

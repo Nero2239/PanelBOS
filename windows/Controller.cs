@@ -30,7 +30,7 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
         public static Profiles From(Settings config) => new(Guid.NewGuid(), config, config.Desktop.Select(Public).ToArray(),
             config.Obs.Select(Public).ToArray(), config.Discord.Select(Public).ToArray(), config.Spotify.Select(Public).ToArray());
     }
-    volatile Profiles profiles = Profiles.From(store.Read("profiles.json", Settings.Default()));
+    volatile Profiles profiles = Profiles.From(store.Read("profiles.json", Settings.Default()).Migrate());
     volatile SystemState? system;
     volatile ObsState obsState = ObsState.Offline();
     volatile DiscordState discordState = new("closed");
@@ -40,11 +40,21 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
         get
         {
             var current = profiles;
-            return system is { } metrics ? new(session, current.Revision, metrics, obsState, current.Desktop,
-                current.Obs, discordState, current.Discord, spotifyState, current.Spotify) : null;
+            if (system is not { } metrics) return null;
+            var front = Hotkeys.ForegroundProcess();
+            var config = current.Config;
+            return new(session, current.Revision, metrics, obsState, Live(config.Desktop, current.Desktop, front),
+                Live(config.Obs, current.Obs, front), discordState, Live(config.Discord, current.Discord, front),
+                spotifyState, Live(config.Spotify, current.Spotify, front));
         }
     }
     public Settings Config => profiles.Config;
+    public ObsState Obs => obsState;
+
+    // Marca como no disponibles los atajos que exigen una aplicación que no está al frente.
+    static PhoneButton[] Live(PanelButton[] config, PhoneButton[] views, string front) => views.Select((view, index) =>
+        view.Configured && Hotkeys.Blocked(config[index], front) is { } reason
+            ? view with { Configured = false, Reason = reason } : view).ToArray();
 
     protected override Task ExecuteAsync(CancellationToken stopping) => Task.WhenAll(
         Sample(TimeSpan.FromMilliseconds(800), () =>
@@ -82,16 +92,17 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
             "discord-leave" => DiscordControls.ApprovalRequired,
             "discord-sound" when button.Target.Length == 0 => "Elige un WAV en Windows.",
             "discord-sound" when !File.Exists(button.Target) => "Archivo WAV no disponible.",
-            "discord-mute" or "discord-deafen" when button.Target.Length == 0 => "Asigna el atajo en Windows.",
-            "scene" or "mic" when button.Target.Length == 0 => "Configurar en Windows",
+            "discord-camera" when !Hotkeys.HasShortcut(button) => "No disponible en segundo plano",
+            "discord-mute" or "discord-deafen" or "hotkey" when button.Target.Length == 0 => "Asigna el atajo en Windows.",
+            "scene" or "mic" or "open" when button.Target.Length == 0 => "Configurar en Windows",
             _ => null
         };
         var detail = button.Action switch
         {
             "scene" or "mic" => button.Target,
+            "hotkey" when button.App.Length > 0 => Hotkeys.AppName(button.App),
             "discord-sound" => DiscordControls.LocalAudio,
-            "discord-camera" => "En el cliente de Windows",
-            "discord-mute" or "discord-deafen" => "Estado sin confirmar",
+            "discord-mute" or "discord-deafen" or "discord-camera" => "Estado sin confirmar",
             _ => null
         };
         return new(button.Id, button.Name, button.Icon, button.Action, reason is null, detail, reason);
@@ -121,17 +132,7 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
             var advertised = Public(button);
             if (!advertised.Configured) return new(false, advertised.Reason ?? "Acción sin configurar en Windows.");
 
-            ActionResult result;
-            try
-            {
-                result = await ExecuteButton(config, button, action.Intent);
-            }
-            catch (Exception ex) when (ex is ObsRejected or IOException or Win32Exception or COMException)
-            {
-                var message = ex is COMException ? "Windows no pudo cambiar el volumen de la salida actual."
-                    : ex is Win32Exception ? "Windows no pudo abrir el programa configurado." : ex.Message;
-                result = new(false, message);
-            }
+            var result = await Attempt(config, button, action.Intent);
             requests.Add(key, result);
             var executed = Stopwatch.GetTimestamp();
             if (trace) logger.LogInformation("Latency {Id} {Action} waitMs={Wait:F1} executeMs={Exec:F1} afterMs={After:F1}",
@@ -142,8 +143,39 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
         finally { commands.Release(); }
     }
 
+    // Prueba desde el editor: usa el botón tal como está en pantalla, aunque no se haya guardado.
+    public async Task<ActionResult> Test(PanelButton button)
+    {
+        await commands.WaitAsync();
+        try
+        {
+            var advertised = Public(button);
+            return advertised.Configured ? await Attempt(Config, button, null)
+                : new(false, advertised.Reason ?? "Acción sin configurar.");
+        }
+        finally { commands.Release(); }
+    }
+
+    async Task<ActionResult> Attempt(Settings config, PanelButton button, string? intent)
+    {
+        try { return await ExecuteButton(config, button, intent); }
+        catch (Exception ex) when (ex is ObsRejected or IOException or Win32Exception or COMException)
+        {
+            var message = ex is COMException ? "Windows no pudo cambiar el volumen de la salida actual."
+                : ex is Win32Exception ? "Windows no pudo abrir el programa configurado." : ex.Message;
+            return new(false, message);
+        }
+    }
+
     async Task<ActionResult> ExecuteButton(Settings config, PanelButton button, string? intent)
     {
+        if (Hotkeys.Blocked(button, Hotkeys.ForegroundProcess()) is { } blocked)
+            return new(false, blocked + ". No se cambió la ventana activa.");
+        if (button.Action == "hotkey")
+        {
+            Hotkeys.Send(button.Target);
+            return new(true, "Atajo enviado · sin confirmar");
+        }
         if (button.Action.StartsWith("discord-", StringComparison.Ordinal))
             return new(true, discord.Perform(button));
         if (button.Action.StartsWith("spotify-", StringComparison.Ordinal))
@@ -196,6 +228,14 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
             var config = Config;
             if (candidate.ObsPort is < 1 or > 65535 || candidate.ObsPassword is null || candidate.ObsPassword.Length > 256)
                 throw new ArgumentException("Revisa el puerto o la contraseña de OBS.");
+            PanelButton[][] submitted = [candidate.Desktop, candidate.Obs, candidate.Discord, candidate.Spotify];
+            if (submitted.Any(list => list is null || list.Length > 48 || list.Any(button => button is null ||
+                    button.Id is null || button.Name is null || button.Icon is null || button.Action is null ||
+                    button.Target is null || button.Mode is null || button.App is null)))
+                throw new ArgumentException("Cada perfil admite hasta 48 botones completos.");
+            var all = submitted.SelectMany(list => list).ToArray();
+            if (all.Select(button => button.Id).Distinct().Count() != all.Length)
+                throw new ArgumentException("Hay botones repetidos.");
             Validate(candidate.Desktop, config.Desktop, Settings.Default().Desktop);
             Validate(candidate.Obs, config.Obs, Settings.Default().Obs);
             Validate(candidate.Discord, config.Discord, Settings.Default().Discord);
@@ -236,39 +276,31 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
 
     static void Validate(PanelButton[] submitted, PanelButton[] current, PanelButton[] defaults)
     {
-        if (submitted is null || submitted.Length != defaults.Length ||
-            submitted.Any(button => button is null) ||
-            submitted.Select(button => button.Id).Distinct().Count() != defaults.Length)
-            throw new ArgumentException("El perfil debe conservar sus botones.");
+        if (defaults.Any(basis => submitted.Count(button => button.Id == basis.Id && button.Action == basis.Action) != 1))
+            throw new ArgumentException("El perfil debe conservar sus botones fijos.");
         foreach (var button in submitted)
         {
-            var basis = defaults.FirstOrDefault(item => item.Id == button.Id);
-            if (basis is null || basis.Action != button.Action || string.IsNullOrWhiteSpace(button.Name) ||
-                button.Name.Length > 32 || !Icons.Contains(button.Icon) || button.Target is null ||
-                button.Target.Length > 1024)
-                throw new ArgumentException("Revisa los nombres, iconos y destinos de los botones.");
-            if (button.Action == "open" && button.Target is not ("browser" or "explorer" or "obs") &&
-                button.Target != current.Single(item => item.Id == button.Id).Target &&
-                (!Path.IsPathFullyQualified(button.Target) || !button.Target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
-                !File.Exists(button.Target)))
-                throw new ArgumentException($"Selecciona un ejecutable existente para «{button.Name}».");
-            if (button.Action.StartsWith("discord-", StringComparison.Ordinal))
+            var isFixed = defaults.Any(item => item.Id == button.Id);
+            if (!isFixed && !(button.IsCustom && button.Action is "open" or "hotkey"))
+                throw new ArgumentException("Solo se pueden agregar botones de programa o de atajo.");
+            if (string.IsNullOrWhiteSpace(button.Name) || button.Name.Length > 32 || !Icons.Contains(button.Icon) ||
+                button.Target.Length > 1024 || button.Mode is not ("" or "global" or "active") || button.App.Length > 64)
+                throw new ArgumentException("Revisa los nombres (1 a 32 caracteres), iconos y destinos.");
+            var oldTarget = current.FirstOrDefault(item => item.Id == button.Id)?.Target;
+            var shortcut = button.Target.Length == 0 || Hotkeys.TryParse(button.Target, out _);
+            var valid = button.Action switch
             {
-                var oldTarget = current.Single(item => item.Id == button.Id).Target;
-                var valid = button.Action switch
-                {
-                    "discord-open" => button.Target is "voice" or "window",
-                    "discord-camera" => button.Target == "window",
-                    "discord-leave" => button.Target.Length == 0,
-                    "discord-mute" or "discord-deafen" => button.Target.Length == 0 || DiscordControls.TryShortcut(button.Target, out _),
-                    "discord-sound" => button.Target.Length == 0 || DiscordControls.IsSoundPath(button.Target) &&
-                        (button.Target == oldTarget || File.Exists(button.Target) && new FileInfo(button.Target).Length <= 20_000_000),
-                    _ => false
-                };
-                if (!valid) throw new ArgumentException($"Revisa el destino para «{button.Name}». Usa un WAV local de hasta 20 MB o un atajo válido.");
-            }
-            else if (button.Action is not ("open" or "scene" or "mic") && button.Target.Length > 0)
-                throw new ArgumentException("Ese control tiene un destino fijo.");
+                "open" => button.Target is "" or "browser" or "explorer" or "obs" || button.Target == oldTarget ||
+                    Path.IsPathFullyQualified(button.Target) && File.Exists(button.Target) &&
+                    button.Target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase),
+                "hotkey" or "discord-mute" or "discord-deafen" or "discord-camera" => shortcut,
+                "discord-open" => button.Target is "voice" or "window",
+                "discord-sound" => button.Target.Length == 0 || DiscordControls.IsSoundPath(button.Target) &&
+                    (button.Target == oldTarget || File.Exists(button.Target) && new FileInfo(button.Target).Length <= 20_000_000),
+                "scene" or "mic" => true,
+                _ => button.Target.Length == 0
+            };
+            if (!valid) throw new ArgumentException($"Revisa el destino de «{button.Name}».");
         }
     }
 }

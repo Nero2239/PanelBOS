@@ -61,7 +61,7 @@ h2{font-size:clamp(15px,2.65vh,25px);letter-spacing:-.04em;line-height:1.15;colo
 .mascot::before{top:-3%}
 .mascot::after{bottom:-3%}
 .portrait{position:absolute;top:6%;right:4%;bottom:6%;left:4%;display:flex;justify-content:center}
-.portrait .nozomi-art{display:block;height:100%;max-width:100%;width:auto;-webkit-mask-image:radial-gradient(ellipse 69% 62% at 53% 50%,#000 53%,#000c 70%,transparent 97%);mask-image:radial-gradient(ellipse 69% 62% at 53% 50%,#000 53%,#000c 70%,transparent 97%);filter:drop-shadow(0 0 14px #b9fbf08a)}
+.portrait .nozomi-art{display:block;height:100%;max-width:100%;width:auto;filter:drop-shadow(0 0 14px #b9fbf08a)}
 .orb{position:absolute;top:13%;right:14%;bottom:13%;left:14%;border-radius:50%;border:1px solid #bbffed8f;background:radial-gradient(ellipse,#9cf8f144,transparent 70%);box-shadow:0 0 55px #75fcf05c,inset 0 0 27px #b1fff22e}
 .spark{position:absolute;color:#c8fff3;filter:drop-shadow(0 0 5px #7cfff4);right:12%;top:20%}
 .spark2{left:10%;top:62%;font-size:.65rem}
