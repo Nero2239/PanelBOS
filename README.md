@@ -124,9 +124,10 @@ La prueba modifica temporalmente el volumen, lo restaura, reproduce un WAV breve
 
 ### Estado de 0.2.0
 
-Comprobado fuera de Windows: la demostración en Chromium a 740 × 360, sin errores, con la paginación de botones propios; la transparencia de Nozomi sobre fondos turquesa y oscuro; y la alineación de los párpados.
-
-**Pendiente**: compilar el EXE y el APK; ejecutar `tests/smoke.py`; probar el editor nativo; comprobar en el Moto Z2 los botones propios antes y después de reiniciar; y, en una llamada real y dentro de un juego, que micrófono y ensordecimiento cambian sin que cambie el foco.
+- **Windows.** Se compiló el EXE 0.2.0 y se abrió la ventana nativa «PhoneBox · Editor». Pasó `tests/smoke.py`, incluidos el volumen y el silencio reales, la apertura de un ejecutable propio, el rechazo de un atajo cuando el proceso requerido no estaba activo, OBS simulado, deduplicación y persistencia.
+- **Moto Z2.** Se compiló y verificó la firma del APK 0.2.0 (código 6) y se instaló con el vínculo USB existente. Con una copia de los perfiles, el panel mostró métricas reales, conservó «Programa propio» y «Atajo propio» tras reiniciar Windows PhoneBox y ejecutó la solicitud de apertura desde el teléfono. El atajo de prueba apareció deshabilitado con el motivo de ventana activa. Se corrigió el desbordamiento de la cabecera desconectada que podía dejar Ajustes fuera de la pantalla.
+- **Demostración.** Se conservan las comprobaciones previas de Chromium a 740 × 360, paginación, transparencia de Nozomi y alineación de sus párpados.
+- **Prueba real de Discord aplazada.** Falta verificar por separado en el cliente los cambios de micrófono y ensordecimiento, con Discord minimizado durante una llamada y un juego conservando el foco.
 
 ### Comprobaciones de 0.1.4
 
@@ -148,11 +149,11 @@ En un teléfono y con OBS real, verifica lo siguiente por USB con el Wi-Fi apaga
 
 ## Próximos cambios (pendientes de implementar)
 
-Nada de esta sección está implementado. Orden de trabajo: 0, 1, 2, 3 y 4.
+Orden de trabajo: verificación de 0.2.0, segundo plano, rediseño Frutiger Aero, WhatsApp y prueba mínima del Soundboard de Discord.
 
 ### 0. Compilar y comprobar 0.2.0
 
-La rama `phonebox-0.2` no se ha compilado. Antes de agregar funciones: compilar el EXE y el APK, corregir errores, ejecutar `tests/smoke.py` y completar lo pendiente en **Estado de 0.2.0**.
+Compilación y pruebas registradas en **Estado de 0.2.0**.
 
 ### 1. PhoneBox en segundo plano en la PC
 

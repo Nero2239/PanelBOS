@@ -208,3 +208,13 @@ input:not([type="checkbox"]),select{color:#f0fbff;background:#091e36;border:1px 
   .top{flex-wrap:wrap}
   .top .tabs{order:1;width:100%}
 }
+
+/* Mantén Ajustes al alcance cuando el estado del enlace ocupa más espacio. */
+@media(max-width:850px){
+  [data-link="offline"] .top .brandmark,
+  [data-link="offline"] .top small,
+  [data-link="offline"] .tabs button svg{display:none}
+  [data-link="offline"] .tabs button{padding-left:7px;padding-right:7px}
+  [data-link="offline"] .link-state{max-width:94px;white-space:normal;line-height:1.08;padding:5px 7px}
+  .top-tools .icon-btn{flex:none}
+}
