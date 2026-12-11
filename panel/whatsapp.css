@@ -4,8 +4,6 @@
 .wa-chats,.wa-thread{display:flex;flex-direction:column;min-height:0;min-width:0;padding:7px 9px;overflow:hidden}
 .wa-heading{display:flex;align-items:center;min-height:34px;margin-bottom:5px}
 .wa-heading h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;text-shadow:0 1px 2px #00192f}
-.wa-back{display:grid;place-items:center;min-width:48px;padding:0;margin-right:6px}
-.wa-back svg{width:19px;height:19px}
 .wa-chats #wa-search{min-height:36px;margin-bottom:5px;font-size:12px}
 .wa-list,.wa-messages{flex:1;min-height:0;overflow:auto;padding:1px;overscroll-behavior:contain}
 .wa-chat{display:grid;width:100%;min-height:48px;align-items:center;grid-template-columns:28px minmax(0,1fr) auto;
@@ -58,9 +56,56 @@
   .wa-chats,.wa-thread{padding:6px}
   .wa-heading h2{font-size:12px}
 }
+
+#phonebox[data-whatsapp="open"] .grid{grid-template-rows:48px minmax(0,1fr);row-gap:5px}
+#phonebox[data-whatsapp="open"] #mascot-panel{grid-column:1;grid-row:1/3}
+.wa-toolbar{grid-column:2/4;grid-row:1;display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center}
+.wa-toolbar h2{font-size:15px;text-align:center}
+.wa-chats{grid-column:2;grid-row:2}
+.wa-thread{grid-column:3;grid-row:2}
+[data-mascot="false"] .wa-toolbar{grid-column:1/3}
+[data-mascot="false"] .wa-chats{grid-column:1}
+[data-mascot="false"] .wa-thread{grid-column:2}
+.wa-chats h2{font-size:13px;margin:0 0 5px;padding:0 2px}
+.wa-heading{min-height:22px}
+.wa-icon{width:48px;height:48px;display:flex;align-items:center;justify-content:center;position:relative;flex:none;padding:0;border:0;border-radius:9px;background:transparent;color:#eefbff}
+.wa-icon::before{content:"";position:absolute;top:7px;left:7px;right:7px;bottom:7px;border:1px solid #a4dbea;border-radius:8px;
+ background:linear-gradient(#5a89a8,#255472);box-shadow:inset 0 1px #d1f7ff88}
+.wa-icon svg{position:relative;width:17px;height:17px;margin:0;pointer-events:none}
+.wa-icon:active::before{background:#246482}
+.wa-full .dialog-head{position:sticky;top:0;z-index:2;background:#245579;padding:0 0 0 8px;border-radius:9px}
+.wa-full .wa-privacy{padding:0 5px}
+.wa-full form>label,.wa-full #wa-presets label{margin:4px 0 5px}
 @media(max-width:480px){
   #phonebox[data-whatsapp="open"] .grid,#phonebox[data-whatsapp="open"][data-mascot="false"] .grid{
-   grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto}
+   grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
+  #phonebox[data-whatsapp="open"] #mascot-panel,.wa-toolbar,.wa-chats,.wa-thread,[data-mascot="false"] .wa-toolbar,
+  [data-mascot="false"] .wa-chats,[data-mascot="false"] .wa-thread{grid-column:1;grid-row:auto}
   #phonebox[data-whatsapp="open"] .mascot-panel{min-height:150px}
   .wa-chats,.wa-thread{min-height:230px}
+}
+
+.wa-list-actions,.wa-recipient-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;flex:none}
+.wa-list-actions button,.wa-recipient-options button{font-size:11px;line-height:1.15;padding:4px 5px}
+.wa-archives-help{text-align:center;margin:4px 0 0!important}
+.wa-recipient-options{grid-template-columns:repeat(3,minmax(0,1fr));margin:4px 0}
+#wa-recipient label{font-size:12px}
+#wa-recipient-name{margin:3px 0}
+.wa-draft-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,auto);gap:6px;align-items:end}
+.wa-draft-label{font-size:12px}
+.wa-draft-row textarea{margin:2px 0 0}
+#wa-compose-status:empty{display:none}
+#wa-compose form{max-width:740px;margin:0 auto}
+@media(max-height:225px){
+  #wa-compose{padding:3px 8px}
+  #wa-compose .dialog-head{height:45px}
+  #wa-compose:focus-within .wa-recipient-options{margin:0}
+  #wa-compose input[type="tel"]{height:34px;min-height:34px}
+  #wa-compose textarea{min-height:36px;height:36px}
+  #wa-compose-status{margin:2px 0 0}
+  #wa-form{display:flex;flex-direction:column}
+  #wa-compose .wa-draft-row{order:-1}
+  #wa-compose .wa-recipient{order:1}
+  #wa-compose-status{order:2}
+  #wa-compose.wa-writing #wa-recipient{display:none}
 }

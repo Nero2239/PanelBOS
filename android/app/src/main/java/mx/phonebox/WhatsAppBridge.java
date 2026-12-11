@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.provider.ContactsContract;
+import android.provider.ContactsContract.CommonDataKinds.Phone;
+import android.telephony.PhoneNumberUtils;
+import android.telephony.TelephonyManager;
 import android.provider.Settings;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
@@ -15,6 +19,8 @@ import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
 
 final class WhatsAppBridge {
+    static final int PICK_PHONE = 118;
+    private boolean pickingContact;
     private final Activity activity;
     private final WebView view;
     private final Runnable observer = this::publish;
@@ -83,6 +89,57 @@ final class WhatsAppBridge {
             var intent = activity.getPackageManager().getLaunchIntentForPackage(WhatsAppNotifications.PACKAGE);
             launch(intent, "open", "WhatsApp oficial no está disponible en este teléfono.");
         });
+    }
+
+    @JavascriptInterface public void pickPhoneContact() {
+        activity.runOnUiThread(() -> {
+            if (!available() || pickingContact) return;
+            try {
+                var intent = new Intent(Intent.ACTION_PICK).setDataAndType(Phone.CONTENT_URI, Phone.CONTENT_TYPE);
+                activity.startActivityForResult(intent, PICK_PHONE);
+                pickingContact = true;
+            } catch (ActivityNotFoundException | SecurityException e) {
+                result("contact", false, "El selector de contactos del teléfono no está disponible.");
+            }
+        });
+    }
+
+    void contactResult(int status, Intent data) {
+        pickingContact = false;
+        if (closed || !open || status != Activity.RESULT_OK) return;
+        var uri = data == null ? null : data.getData();
+        if (uri == null || !"content".equals(uri.getScheme()) || !ContactsContract.AUTHORITY.equals(uri.getAuthority())) {
+            result("contact", false, "El selector no devolvió un número de la agenda de Android.");
+            return;
+        }
+        // Android concede acceso temporal exclusivamente al número elegido.
+        try (var cursor = activity.getContentResolver().query(uri,
+            new String[] { Phone.DISPLAY_NAME, Phone.NUMBER, Phone.NORMALIZED_NUMBER }, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String number = displayNumber(cursor.getString(1), cursor.getString(2));
+                if (!number.isEmpty()) {
+                    deliver("phoneBoxContactSelected", new JSONObject().put("name", cursor.getString(0)).put("number", number).toString());
+                    return;
+                }
+            }
+        } catch (RuntimeException | JSONException ignored) {
+        }
+        result("contact", false, "No se pudo leer el número elegido. Puedes escribirlo o elegir en WhatsApp.");
+    }
+
+    private String displayNumber(String raw, String normalized) {
+        if (normalized != null && normalized.matches("\\+[1-9][0-9]{6,14}")) return normalized;
+        if (raw == null) return "";
+        var telephony = activity.getSystemService(TelephonyManager.class);
+        if (telephony != null) {
+            var country = telephony.getNetworkCountryIso();
+            if (country == null || country.isEmpty()) country = telephony.getSimCountryIso();
+            if (country != null && !country.isEmpty()) {
+                String international = PhoneNumberUtils.formatNumberToE164(raw, country.toUpperCase(java.util.Locale.ROOT));
+                if (international != null) return international;
+            }
+        }
+        return raw;
     }
 
     @JavascriptInterface public void newMessage(String number, String text) {

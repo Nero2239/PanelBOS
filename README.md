@@ -1,6 +1,8 @@
-# PhoneBox 0.2.2
+# Stream Deck 0.2.3
 
 Panel táctil horizontal para controlar una PC con Windows desde Android. Nozomi ocupa la cápsula de la izquierda. El centro reúne CPU, RAM, actividad de disco y el volumen de Windows. A la derecha, **Escritorio**, **OBS**, **Discord** y **Spotify** muestran hasta seis acciones por página en dos columnas. El único enlace del teléfono a la PC es el cable USB. La configuración se guarda en el editor nativo de Windows. Si un perfil tiene más botones de los que caben, el panel los reparte en páginas.
+
+El nombre visible en Android, el panel y el editor de Windows es **Stream Deck**. Se conservan el paquete Android, el ejecutable `PhoneBox.exe` y la carpeta local de Windows para actualizar sobre el vínculo y la configuración existentes.
 
 ## Ver la demostración
 
@@ -17,7 +19,7 @@ dotnet publish .\windows\PhoneBox.csproj -c Release -r win-x64 --self-contained 
 
 El resultado es `dist\windows\PhoneBox.exe`. Puedes copiar el ejecutable a la carpeta que elijas y abrirlo con doble clic. Una PC sin el SDK necesita **.NET Desktop Runtime 9** y **ASP.NET Core Runtime 9** de la misma arquitectura. Para un ejecutable con los runtimes incluidos, cambia `--self-contained false` por `--self-contained true`. Esa compilación puede descargar componentes desde NuGet. Para Windows ARM de 64 bits cambia `win-x64` por `win-arm64`.
 
-La primera ejecución de PhoneBox queda en la bandeja del sistema. Abre el editor con **Abrir editor** en el menú del icono, con doble clic en el icono o ejecutando de nuevo `PhoneBox.exe`. Cerrar la ventana mantiene el enlace USB activo. Usa **Salir** en la bandeja antes de reemplazar el ejecutable. Para arrancar al iniciar sesión, activa **Iniciar con Windows** en la bandeja o en la pestaña **Windows** del editor. Si mueves el EXE, vuelve a activar la opción desde su nueva ubicación. En el primer arranque de 0.2.0 se copia `profiles.json` a `profiles.antes-0.2.json`. El puerto local 43171 sirve la demostración.
+La primera ejecución de Stream Deck queda en la bandeja del sistema. Abre el editor con **Abrir editor** en el menú del icono, con doble clic en el icono o ejecutando de nuevo `PhoneBox.exe`. Cerrar la ventana mantiene el enlace USB activo. Usa **Salir** en la bandeja antes de reemplazar el ejecutable. Para arrancar al iniciar sesión, activa **Iniciar con Windows** en la bandeja o en la pestaña **Windows** del editor. Si mueves el EXE, vuelve a activar la opción desde su nueva ubicación. En el primer arranque de 0.2.0 se copia `profiles.json` a `profiles.antes-0.2.json`. El puerto local 43171 sirve la demostración.
 
 ## Generar e instalar en Android
 
@@ -44,15 +46,15 @@ Habilita **Depuración USB** en las opciones para desarrolladores y acepta la cl
 ## Emparejar por USB
 
 1. Instala Android SDK Platform-Tools en el PATH de Windows o coloca la carpeta completa `platform-tools` junto a `PhoneBox.exe`.
-2. Inicia PhoneBox, conecta un solo teléfono con un cable de datos y autoriza la PC en la pantalla del Android. PhoneBox detecta el dispositivo autorizado y prepara automáticamente el enlace USB.
+2. Inicia Stream Deck, conecta un solo teléfono con un cable de datos y autoriza la PC en la pantalla del Android. Stream Deck detecta el dispositivo autorizado y prepara automáticamente el enlace USB.
 3. En el primer uso, pulsa **Generar código** en el editor. En Android abre **Ajustes**, escribe los seis dígitos y pulsa **Emparejar**.
-4. Al retirar y volver a conectar el cable, el enlace se restablece automáticamente con la misma PC mientras PhoneBox siga abierto. Si no conecta, usa `adb -d get-state` para confirmar que Windows detecta el teléfono autorizado.
+4. Al retirar y volver a conectar el cable, el enlace se restablece automáticamente con la misma PC mientras Stream Deck siga abierto. Si no conecta, usa `adb -d get-state` para confirmar que Windows detecta el teléfono autorizado.
 
-El editor permite revocar los vínculos. Windows conserva perfiles, ajustes de OBS y vínculos en `%LOCALAPPDATA%\PhoneBox`. Para respaldar esa carpeta, cierra PhoneBox primero. Android conserva el vínculo USB y los ajustes de Nozomi.
+El editor permite revocar los vínculos. Windows conserva perfiles, ajustes de OBS y vínculos en `%LOCALAPPDATA%\PhoneBox`. Para respaldar esa carpeta, cierra Stream Deck primero. Android conserva el vínculo USB y los ajustes de Nozomi.
 
 ## Configurar OBS y los botones
 
-Usa **OBS WebSocket 5.x**, incluido en OBS Studio 28 o posterior. En OBS abre **Herramientas → Ajustes del servidor WebSocket**, habilita el servidor y copia el puerto y la contraseña al editor. El puerto predeterminado es **4455**. PhoneBox se enlaza a OBS mediante `127.0.0.1`. [Documentación de OBS WebSocket](https://github.com/obsproject/obs-websocket#readme).
+Usa **OBS WebSocket 5.x**, incluido en OBS Studio 28 o posterior. En OBS abre **Herramientas → Ajustes del servidor WebSocket**, habilita el servidor y copia el puerto y la contraseña al editor. El puerto predeterminado es **4455**. Stream Deck se enlaza a OBS mediante `127.0.0.1`. [Documentación de OBS WebSocket](https://github.com/obsproject/obs-websocket#readme).
 
 - En la pestaña **OBS** guarda la conexión y pulsa **Actualizar destinos**. Después, en **Botones y atajos → OBS**, elige las dos escenas y la fuente de audio.
 - Toca a Nozomi para consultar el enlace o el estado del perfil. `panel/nozomi.png` tiene fondo transparente.
@@ -67,7 +69,7 @@ Elige un perfil y usa **Nuevo**, **Eliminar**, **Subir**, **Bajar**, **Probar** 
 - **A la ventana activa**: si escribes una aplicación (nombre del proceso), el botón aparece como no disponible mientras otra esté al frente.
 - **Probar** da 3 segundos para cambiar a la ventana de destino antes de enviar un atajo.
 
-Android envía solo el identificador del botón; Windows resuelve la acción con su configuración local. Windows no permite que PhoneBox envíe teclas a un programa que se ejecuta como administrador.
+Android envía solo el identificador del botón; Windows resuelve la acción con su configuración local. Windows no permite que Stream Deck envíe teclas a un programa que se ejecuta como administrador.
 
 ## Discord
 
@@ -80,7 +82,7 @@ Micrófono, Ensordecer y Cámara solo envían teclas: no abren, restauran ni enf
 | Cámara | Sin atajo asignado aparece **No disponible en segundo plano**. Con un atajo que Discord reconozca, se envía como los anteriores. | Sin confirmar. |
 | Abrir Discord | Activa Discord y, según el destino elegido, envía `Ctrl+Alt+A` para volver al canal de voz o abre la ventana. | Se informa el envío del atajo. |
 | Salir | Botón deshabilitado con el motivo visible. La demo confirma antes de simular la salida. | Requiere acceso autorizado al estado y al control de voz. |
-| Sonidos | Dos botones editables con archivos **WAV locales de hasta 20 MB**. Windows los reproduce por su salida de audio. | PhoneBox confirma la solicitud de reproducción. El sonido se identifica como **Solo en la PC** y no se mezcla directamente en la llamada. |
+| Sonidos | Dos botones editables con archivos **WAV locales de hasta 20 MB**. Windows los reproduce por su salida de audio. | Stream Deck confirma la solicitud de reproducción. El sonido se identifica como **Solo en la PC** y no se mezcla directamente en la llamada. |
 | Entrada, salida y llamada entrante | Detecta si el cliente está abierto en Windows. La demo incluye **Sin llamada**, **Llamada activa** y **Llamada entrante**. | Muestra **Discord cerrado** si el cliente está cerrado y **Estado no disponible** si está abierto. La detección de llamada y los botones de aceptar/rechazar requieren una integración autorizada y un evento verificable. |
 
 Los permisos locales `rpc.voice.read` y `rpc.voice.write` de Discord están reservados para socios aprobados. El Social SDK también exige una integración aprobada para leer la configuración de voz del cliente. Esta versión utiliza el cliente oficial y sus atajos. [Permisos de Discord OAuth2](https://docs.discord.com/developers/topics/oauth2#shared-resources-oauth2-scopes) · [Referencia del Social SDK](https://discord.com/developers/docs/social-sdk/classdiscordpp_1_1Client.html).
@@ -89,7 +91,7 @@ Los permisos locales `rpc.voice.read` y `rpc.voice.write` de Discord están rese
 
 Abre el cliente de escritorio de Spotify y reproduce una pista para que Windows publique su sesión. El perfil muestra canción, artista, reproducción o pausa, y portada y progreso cuando la sesión entrega esos datos. **Spotify cerrado** indica que no se detecta el cliente. **Sin pista activa** indica que el cliente existe pero todavía no expone una pista. Los botones que la sesión no admite se deshabilitan. Puedes editar el nombre, icono y orden de los cuatro botones desde Windows.
 
-PhoneBox enumera las sesiones multimedia de Windows y compara su identificador con los identificadores de Spotify. La instalación de Microsoft Store usa `SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify`. Las acciones se envían a esa sesión concreta incluso cuando otro reproductor es el activo de Windows. **Abrir Spotify** usa el protocolo local del cliente. [Sesiones multimedia de Windows](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssession).
+Stream Deck enumera las sesiones multimedia de Windows y compara su identificador con los identificadores de Spotify. La instalación de Microsoft Store usa `SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify`. Las acciones se envían a esa sesión concreta incluso cuando otro reproductor es el activo de Windows. **Abrir Spotify** usa el protocolo local del cliente. [Sesiones multimedia de Windows](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssession).
 
 ## Latencia de las acciones
 
@@ -110,11 +112,11 @@ Medianas en milisegundos, obtenidas en el mismo Moto Z2 con el cable USB, la mis
 
 La demora principal era la consulta de OBS que se hacía después de cada acción, incluso para volumen y WAV. Las consultas de audio, OBS y Spotify se muestrean por separado y el puente Android tiene ejecutores distintos para lectura y acciones. El resultado actualiza el control sin esperar al ciclo de métricas. Las mediciones usan relojes monotónicos locales. La ida y vuelta incluye ambos tramos USB y no atribuye milisegundos a un solo sentido.
 
-Si se interrumpe la conexión durante una acción, PhoneBox muestra que faltó la confirmación y consulta el estado real al reconectar. El servidor deduplica los identificadores de solicitud. El teléfono espera otra pulsación consciente antes de volver a enviar un control que alterna estado.
+Si se interrumpe la conexión durante una acción, Stream Deck muestra que faltó la confirmación y consulta el estado real al reconectar. El servidor deduplica los identificadores de solicitud. El teléfono espera otra pulsación consciente antes de volver a enviar un control que alterna estado.
 
 ## Verificación
 
-La prueba automática usa la API de PhoneBox en Windows y un servidor WebSocket 5 simulado con contraseña. Sal de PhoneBox desde la bandeja y cierra la actividad de Android antes de esta prueba. El servidor temporal usa un conjunto de vínculos separado. Ejecuta lo siguiente con Python 3.10 o posterior.
+La prueba automática usa la API de Stream Deck en Windows y un servidor WebSocket 5 simulado con contraseña. Sal de Stream Deck desde la bandeja y cierra la actividad de Android antes de esta prueba. El servidor temporal usa un conjunto de vínculos separado. Ejecuta lo siguiente con Python 3.10 o posterior.
 
 ```powershell
 python .\tests\smoke.py .\dist\windows\PhoneBox.exe
@@ -122,12 +124,19 @@ python .\tests\smoke.py .\dist\windows\PhoneBox.exe
 
 La prueba modifica temporalmente el volumen, lo restaura, reproduce un WAV breve y solicita abrir `whoami.exe`. Guarda configuraciones de prueba independientes en `dist\smoke-*`. Comprueba autenticación, métricas, audio, migración de perfiles, acciones OBS simuladas, límites de Discord, deduplicación y persistencia al reiniciar.
 
+### Estado de 0.2.3
+
+- **Android.** El APK firmado se instaló sobre la app existente del Moto Z2. Se comprobó el diseño de WhatsApp y la escritura con el teclado real a 568 × 320 en Chromium 74. Un video del teléfono confirmó el parpadeo alineado y la reacción de Nozomi al toque. El ajuste de encuadre solo cambia la ventana del SVG y conserva las coordenadas de los párpados. La resolución original se restauró al terminar.
+- **Navegador.** Se probaron 740 × 360 y 568 × 320. Se comprobaron el centrado y los objetivos táctiles de Volver y Configuración, los destinatarios, la derivación a WhatsApp, el área del compositor con teclado reducido y la navegación durante la reacción de Nozomi. El puente de prueba usa datos locales de prueba.
+- **Windows.** Compiló el ejecutable con el nombre de producto **Stream Deck**. El archivo y las claves de configuración conservan sus nombres de compatibilidad.
+- **Verificación sin USB.** Pendiente de confirmar en esta versión la selección de un contacto, la consulta de Archivados y un intercambio real de mensajes en el teléfono vinculado.
+
 ### Estado de 0.2.2
 
 - **Android.** Se compiló y verificó la firma del APK. Se instaló en el Moto Z2 con Chromium 74 y se comprobó la ficha en la primera página de Escritorio.
 - **Windows.** El EXE de la rama actualizada compiló con los iconos de la rama. Las funciones de WhatsApp están en Android.
 - **Navegador.** Se verificaron 740 × 360 y 568 × 320 con un puente de prueba aislado, con la PC marcada como desconectada. Se comprobó navegación, contador, búsqueda, vista previa oculta, texto literal, cancelación, envío rápido simulado y preparación del mensaje nuevo.
-- **Prueba real con la PC desconectada.** El usuario confirmó que el Moto Z2 vinculado recibió el mensaje con el cable USB retirado y que la respuesta enviada desde PhoneBox llegó a la otra cuenta. El APK final limita los datos que carga la vista a las vistas previas y la conversación elegida. Este ajuste se comprobó con el puente de prueba del navegador.
+- **Prueba real con la PC desconectada.** El usuario confirmó que el Moto Z2 vinculado recibió el mensaje con el cable USB retirado y que la respuesta enviada desde Stream Deck llegó a la otra cuenta. El APK final limita los datos que carga la vista a las vistas previas y la conversación elegida. Este ajuste se comprobó con el puente de prueba del navegador.
 
 ### Estado de 0.2.1
 
@@ -139,7 +148,7 @@ La prueba modifica temporalmente el volumen, lo restaura, reproduce un WAV breve
 ### Estado de 0.2.0
 
 - **Windows.** Se compiló el EXE 0.2.0 y se abrió la ventana nativa «PhoneBox · Editor». Pasó `tests/smoke.py`, incluidos el volumen y el silencio reales, la apertura de un ejecutable propio, el rechazo de un atajo cuando el proceso requerido no estaba activo, OBS simulado, deduplicación y persistencia.
-- **Moto Z2.** Se compiló y verificó la firma del APK 0.2.0 (código 6) y se instaló con el vínculo USB existente. Con una copia de los perfiles, el panel mostró métricas reales, conservó «Programa propio» y «Atajo propio» tras reiniciar Windows PhoneBox y ejecutó la solicitud de apertura desde el teléfono. El atajo de prueba apareció deshabilitado con el motivo de ventana activa. Se corrigió el desbordamiento de la cabecera desconectada que podía dejar Ajustes fuera de la pantalla.
+- **Moto Z2.** Se compiló y verificó la firma del APK 0.2.0 (código 6) y se instaló con el vínculo USB existente. Con una copia de los perfiles, el panel mostró métricas reales, conservó «Programa propio» y «Atajo propio» tras reiniciar Windows Stream Deck y ejecutó la solicitud de apertura desde el teléfono. El atajo de prueba apareció deshabilitado con el motivo de ventana activa. Se corrigió el desbordamiento de la cabecera desconectada que podía dejar Ajustes fuera de la pantalla.
 - **Demostración.** Se conservan las comprobaciones previas de Chromium a 740 × 360, paginación, transparencia de Nozomi y alineación de sus párpados.
 - **Prueba real de Discord aplazada.** Falta verificar por separado en el cliente los cambios de micrófono y ensordecimiento, con Discord minimizado durante una llamada y un juego conservando el foco.
 
@@ -147,7 +156,7 @@ La prueba modifica temporalmente el volumen, lo restaura, reproduce un WAV breve
 
 Se verificó la distribución a 740 × 360 y 568 × 320 en Chrome, con seis controles de Escritorio visibles en ambas resoluciones y botones de al menos 48 × 48 px. Se probaron la paginación de Discord y la ficha y los controles simulados de Spotify. En el Moto Z2 se conservó el vínculo USB al actualizar, se confirmó el envío de los dos atajos de Discord y se reprodujo un WAV en Windows. El cambio visible de los iconos de Discord requiere verificación dentro del cliente.
 
-- **USB físico.** Con el Wi-Fi apagado se observó la retirada del cable y el regreso del Moto Z2. PhoneBox repuso la regla USB, recuperó las métricas y mostró los botones de volumen disponibles con el vínculo existente. La prueba restauró el Wi-Fi al terminar.
+- **USB físico.** Con el Wi-Fi apagado se observó la retirada del cable y el regreso del Moto Z2. Stream Deck repuso la regla USB, recuperó las métricas y mostró los botones de volumen disponibles con el vínculo existente. La prueba restauró el Wi-Fi al terminar.
 - **Spotify real.** Desde el Moto Z2 se pausó, reanudó y cambió de pista en el cliente de Microsoft Store. Un cambio ejecutado desde Windows se reflejó en el panel, que también recibió una portada real. Chrome mantuvo su estado durante la prueba.
 - **Windows.** Pasó la prueba de regresión con OBS simulado, incluida una consulta que demoró 1,1 s y durante la cual el volumen local devolvió su estado actualizado sin esperar por OBS.
 
@@ -156,9 +165,9 @@ En un teléfono y con OBS real, verifica lo siguiente por USB con el Wi-Fi apaga
 1. Alterna **Escritorio** y **OBS**. Comprueba CPU, RAM y disco. Cambia el volumen desde ambos dispositivos, silencia y abre un programa permitido.
 2. Cambia entre las dos escenas. Silencia y reactiva el micrófono. Inicia una grabación de prueba. Pulsa **Detener**, cancela, vuelve a abrir el diálogo y confirma. Comprueba el archivo producido por OBS. Cambia la escena, el silencio y la grabación también desde OBS.
 3. Cierra OBS y confirma **OBS desconectado**. Prueba un botón de Escritorio y vuelve a abrir OBS. Comprueba que el estado se actualiza.
-4. Corta el enlace de PhoneBox. Comprueba **PC desconectada**, **Datos desactualizados**, los controles deshabilitados y la reacción de Nozomi. Reconecta el cable y comprueba que se recupera el estado sin volver a emparejar ni ejecutar comandos.
-5. Cambia un nombre, icono, orden o destino desde Windows. Reinicia PhoneBox en los dos equipos y verifica los cambios y el vínculo guardado.
-6. Abre el cliente oficial de Discord, entra a un canal de prueba y acciona los atajos de micrófono y ensordecimiento desde el teléfono. Comprueba el cambio dentro de Discord y **Atajo enviado** en PhoneBox. Repítelo con Discord minimizado y otra aplicación o un juego al frente, y comprueba que el foco no cambia. Verifica que **Cámara** sin atajo aparece como no disponible. Sal manualmente de la llamada. Prueba un sonido WAV y comprueba que Escritorio y OBS siguen disponibles tras cerrar Discord.
+4. Corta el enlace de Stream Deck. Comprueba **PC desconectada**, **Datos desactualizados**, los controles deshabilitados y la reacción de Nozomi. Reconecta el cable y comprueba que se recupera el estado sin volver a emparejar ni ejecutar comandos.
+5. Cambia un nombre, icono, orden o destino desde Windows. Reinicia Stream Deck en los dos equipos y verifica los cambios y el vínculo guardado.
+6. Abre el cliente oficial de Discord, entra a un canal de prueba y acciona los atajos de micrófono y ensordecimiento desde el teléfono. Comprueba el cambio dentro de Discord y **Atajo enviado** en Stream Deck. Repítelo con Discord minimizado y otra aplicación o un juego al frente, y comprueba que el foco no cambia. Verifica que **Cámara** sin atajo aparece como no disponible. Sal manualmente de la llamada. Prueba un sonido WAV y comprueba que Escritorio y OBS siguen disponibles tras cerrar Discord.
 7. Con Spotify y otro reproductor abiertos, pausa, reanuda y cambia de pista desde Android. Comprueba que el otro reproductor conserva su estado y que al efectuar un cambio en Spotify desde Windows se actualiza la ficha del teléfono.
 
 ## Próximos cambios (pendientes de implementar)
@@ -169,7 +178,7 @@ Orden de trabajo: verificación de 0.2.0, segundo plano, rediseño Frutiger Aero
 
 Compilación y pruebas registradas en **Estado de 0.2.0**.
 
-### 1. PhoneBox en segundo plano en la PC
+### 1. Stream Deck en segundo plano en la PC
 
 Implementado con un icono de bandeja y una sola instancia por sesión. **Iniciar con Windows** registra el ejecutable con `--startup` en la clave `Run` del usuario. El proceso usa el audio y el teclado de esa sesión. La segunda ejecución manual abre el editor del proceso existente.
 
@@ -181,12 +190,13 @@ Implementado con un icono de bandeja y una sola instancia por sesión. **Iniciar
 
 Disponible en Android desde **Escritorio → WhatsApp**, en la primera página de acciones. Instala WhatsApp oficial en el teléfono del panel. Si la cuenta principal está en otro teléfono, vincula el Moto Z2 como dispositivo adicional y conéctalo a internet. El enlace con Windows sigue siendo USB. [Dispositivos vinculados](https://faq.whatsapp.com/378279804439436/?locale=es_LA).
 
-1. En la vista de WhatsApp, pulsa **Dar acceso a notificaciones** y habilita PhoneBox en los Ajustes de Android.
+1. En la vista de WhatsApp, pulsa **Dar acceso a notificaciones** y habilita Stream Deck en los Ajustes de Android.
 2. Vuelve al panel. Los nuevos mensajes incrementan el contador de la ficha y de su chat. Puedes buscar entre los chats recibidos. El acceso funciona con la PC desconectada.
-3. Pulsa **Escribir respuesta** para usar la acción de la notificación. Cuando ya no esté disponible, pulsa **Abrir en WhatsApp**. Las respuestas rápidas dejan tres segundos para **Deshacer** antes de enviarse. Desde **Ajustes → WhatsApp** puedes editar las seis respuestas y ocultar las vistas previas. [Respuesta directa de Android](https://developer.android.com/reference/android/app/RemoteInput).
-4. Para iniciar un chat, pulsa **Mensaje nuevo**, escribe el número con código de país y prepara el texto. PhoneBox abre el borrador en WhatsApp oficial. Pulsa **Enviar** allí para finalizar.
+3. Pulsa **Escribir respuesta** para usar la acción de la notificación. Si WhatsApp retira la notificación o no ofrece la acción de respuesta, espera un mensaje nuevo o pulsa **Abrir en WhatsApp**. Las respuestas rápidas dejan tres segundos para **Deshacer** antes de enviarse. Desde **Ajustes → WhatsApp** puedes editar las seis respuestas y ocultar las vistas previas. [Respuesta directa de Android](https://developer.android.com/reference/android/app/RemoteInput).
+4. Desde **Mensaje nuevo**, pulsa **Contactos del teléfono** para buscar por nombre en el selector de Android. Al elegir un número, Android concede acceso temporal a ese dato. También puedes usar **Escribir número** o **Elegir en WhatsApp** para consultar los contactos disponibles en la app oficial. Al pulsar **Preparar en WhatsApp**, se abre el borrador para que decidas cuándo enviarlo. [Selección de contactos en Android](https://developer.android.com/guide/components/intents-common#PickContactDat).
+5. El panel muestra **Chats recientes** a partir de notificaciones. Usa **Abrir WhatsApp** y consulta **Archivados** en la pestaña Chats. La documentación pública consultada no ofrece una interfaz Android para consultar el estado de archivo, enumerar los chats personales o saltar directamente a Archivados. [Archivados en WhatsApp](https://faq.whatsapp.com/1426887324388733/?cms_platform=android).
 
-Solo aparecen mensajes que llegan como notificación mientras PhoneBox está abierto. Los chats silenciados o ya abiertos pueden no generar notificaciones. PhoneBox conserva la sesión de chat en memoria, sin historial, y no envía mensajes a la PC ni los escribe en archivos o registros. Solo guarda las preferencias y las respuestas rápidas configuradas como opciones de la app.
+Solo aparecen mensajes que llegan como notificación mientras Stream Deck está abierto. Los chats silenciados o ya abiertos pueden no generar notificaciones. Stream Deck conserva la sesión de chat en memoria, sin historial, y no envía mensajes a la PC ni los escribe en archivos o registros. Solo guarda las preferencias y las respuestas rápidas configuradas como opciones de la app.
 
 **Prueba de extremo a extremo.** Con el Moto Z2 vinculado, retira el cable, conserva internet y abre WhatsApp desde la ficha del Escritorio. Pide a una cuenta distinta que envíe un mensaje, comprueba que aparece y responde desde el panel. Confirma en el teléfono remitente que llegó la respuesta. Haz una segunda prueba de **Deshacer** antes de que pasen tres segundos.
 
@@ -238,7 +248,7 @@ Referencias: [diseño](docs/design/whatsapp.png) y [componente](docs/design/What
 
 **Implementado en Android.** WhatsApp se abre desde una ficha en la cuadrícula de **acciones** del Escritorio, en la primera página. **No lleva pestaña en la barra superior** ni barra inferior. La ficha muestra cuántos mensajes nuevos hay y la vista tiene un botón **Volver**. La ficha y la vista viven en Android y funcionan sin la PC conectada.
 
-**Composición.** Cápsula de Nozomi a la izquierda, lista de chats al centro y conversación a la derecha, con el encabezado actual de PhoneBox.
+**Composición.** Cápsula de Nozomi a la izquierda, lista de chats al centro y conversación a la derecha, con el encabezado actual de Stream Deck.
 
 | Elemento del diseño | En la app |
 | --- | --- |
@@ -253,7 +263,7 @@ Referencias: [diseño](docs/design/whatsapp.png) y [componente](docs/design/What
 | Micrófono, adjuntar y emoji | Ocultar. Los emojis salen del teclado. |
 | Mensaje nuevo (no está en el diseño) | Botón en la lista de chats, con el enlace `wa.me` del punto 2. |
 
-Para escribir, usar una vista a pantalla completa con el campo arriba: el teclado horizontal tapa la mitad inferior. Mantener botones de al menos 48 px; si no caben, la lista se desplaza y las respuestas rápidas pasan a una fila deslizable.
+El compositor deja el campo y la acción principal arriba cuando aparece el teclado horizontal. Mantener botones de al menos 48 px; si no caben, la lista se desplaza y las respuestas rápidas pasan a una fila deslizable.
 
 ## Código
 

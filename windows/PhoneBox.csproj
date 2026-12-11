@@ -10,7 +10,10 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
     <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
-    <Version>0.2.1</Version>
+    <Product>Stream Deck</Product>
+    <Title>Stream Deck</Title>
+    <Description>Panel táctil Stream Deck</Description>
+    <Version>0.2.3</Version>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="phonebox.ico" LogicalName="phonebox.ico" />

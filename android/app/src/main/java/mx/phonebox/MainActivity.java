@@ -1,6 +1,7 @@
 package mx.phonebox;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -9,6 +10,8 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -46,7 +49,14 @@ public final class MainActivity extends Activity {
             && getIntent().getBooleanExtra("trace", false);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        view = new WebView(this);
+        view = new WebView(this) {
+            @Override public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
+                var input = super.onCreateInputConnection(outAttrs);
+                if (input != null)
+                    outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+                return input;
+            }
+        };
         view.setBackgroundColor(0xff071a30);
         var settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -91,6 +101,11 @@ public final class MainActivity extends Activity {
     private WebResourceResponse missing() {
         return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
             java.util.Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(new byte[0]));
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == WhatsAppBridge.PICK_PHONE) whatsApp.contactResult(result, data);
     }
 
     @Override protected void onResume() {

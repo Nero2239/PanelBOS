@@ -118,7 +118,7 @@ app.MapPost("/api/action", async (PhoneAction action, HttpContext context) =>
 try { await app.StartAsync(); }
 catch (IOException)
 {
-    Report($"No se pudieron abrir los puertos {usbPort} y {localPort}. Cierra la versión anterior de PhoneBox.");
+    Report($"No se pudieron abrir los puertos {usbPort} y {localPort}. Cierra la versión anterior de Stream Deck.");
     return;
 }
 if (headless)
@@ -143,7 +143,7 @@ await app.StopAsync();
 void Report(string message)
 {
     if (headless || fromStartup) Console.Error.WriteLine(message);
-    else MessageBox.Show(message, "PhoneBox", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    else MessageBox.Show(message, "Stream Deck", MessageBoxButtons.OK, MessageBoxIcon.Information);
 }
 
 IResult Asset(string name)

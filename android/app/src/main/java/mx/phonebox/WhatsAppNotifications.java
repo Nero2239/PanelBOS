@@ -219,10 +219,18 @@ public final class WhatsAppNotifications extends NotificationListenerService {
             var preview = privateView || chat.messages.isEmpty() ? "" : plain(chat.messages.get(chat.messages.size() - 1).text, 180);
             items.put(json("id", chat.id, "name", chat.name, "stamp", chat.latest(), "unread", chat.unread, "preview", preview,
                 "canReply", access && listener != null && chat.notification != null && chat.canReply,
+                "replyHint", replyHint(chat),
                 "avatar", privateView || chat.avatar == null ? "" : chat.avatar, "messages", thread));
         }
         return json("access", access, "ready", listener != null, "installed",
             context.getPackageManager().getLaunchIntentForPackage(PACKAGE) != null, "unread", unread, "chats", items).toString();
+    }
+
+    private static String replyHint(Chat chat) {
+        if (listener == null) return "Esperando el servicio de notificaciones de Android.";
+        if (chat.notification == null) return "WhatsApp retiró esta notificación. Espera un mensaje nuevo para responder aquí.";
+        if (!chat.canReply) return "WhatsApp no incluyó la acción Responder en esta notificación.";
+        return "";
     }
 
     private static boolean isWhatsAppMessage(StatusBarNotification notice) {

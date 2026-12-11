@@ -4,7 +4,7 @@ if (window.PhoneBoxWhatsApp) {
   const waBridge = window.PhoneBoxWhatsApp;
   const waShell = document.getElementById('phonebox');
   const waDefaults = ['👍 De acuerdo','🚀 Revisando','⏳ En un momento','❌ Ocupado','🔥 ¡Listo!','📞 En llamada'];
-  const waLimit = 'Solo aparecen mensajes recibidos como notificación mientras PhoneBox está abierto. Los chats silenciados o abiertos pueden no aparecer.';
+  const waLimit = 'Solo aparecen mensajes recibidos como notificación mientras Stream Deck está abierto. Los chats silenciados o abiertos pueden no aparecer.';
   const waSettingsKey = 'phonebox-whatsapp-preferences';
   let waPrefs = {};
   try { waPrefs = JSON.parse(localStorage.getItem(waSettingsKey) || '{}') || {}; } catch {}
@@ -23,15 +23,21 @@ if (window.PhoneBoxWhatsApp) {
   };
 
   waShell.querySelector('.grid').insertAdjacentHTML('beforeend', '\
+    <div class="glass wa-toolbar" id="wa-toolbar" hidden>\
+      <button type="button" id="wa-back" class="wa-icon" aria-label="Volver al Escritorio"></button>\
+      <h2>WhatsApp</h2>\
+      <button type="button" id="wa-config" class="wa-icon" aria-label="Configuración de WhatsApp"></button>\
+    </div>\
     <section class="glass wa-chats" id="wa-chats" hidden aria-labelledby="wa-list-title">\
-      <div class="wa-heading"><button type="button" id="wa-back" class="soft wa-back" aria-label="Volver al Escritorio"></button>\
-        <h2 id="wa-list-title">Chats de WhatsApp</h2></div>\
+      <h2 id="wa-list-title">Chats recientes</h2>\
       <label class="sr-only" for="wa-search">Buscar chats</label>\
       <input type="search" id="wa-search" placeholder="Buscar chats" autocomplete="off">\
       <div class="wa-list" id="wa-list" aria-label="Chats recibidos"></div>\
       <p class="wa-hint" id="wa-setup"></p>\
       <button type="button" class="soft" id="wa-access" hidden>Dar acceso a notificaciones</button>\
-      <button type="button" class="soft primary" id="wa-new">Mensaje nuevo</button>\
+      <div class="wa-list-actions"><button type="button" class="soft primary" id="wa-new">Mensaje nuevo</button>\
+        <button type="button" class="soft" id="wa-archives" aria-describedby="wa-archives-help">Abrir WhatsApp</button></div>\
+      <p class="wa-hint wa-archives-help" id="wa-archives-help">Consulta Archivados en WhatsApp.</p>\
     </section>\
     <section class="glass wa-thread" id="wa-thread" hidden aria-labelledby="wa-thread-title">\
       <div class="wa-heading"><h2 id="wa-thread-title">Conversación</h2></div>\
@@ -50,19 +56,30 @@ if (window.PhoneBoxWhatsApp) {
   waShell.insertAdjacentHTML('beforeend', '\
     <dialog class="glass wa-full" id="wa-compose" aria-labelledby="wa-compose-title">\
       <div class="dialog-head"><h2 id="wa-compose-title">Responder</h2>\
-        <button type="button" class="icon-btn" id="wa-close-compose" aria-label="Cerrar escritura"></button></div>\
+        <button type="button" class="wa-icon" id="wa-close-compose" aria-label="Cerrar escritura"></button></div>\
       <form id="wa-form">\
-        <label id="wa-number-label" hidden>Teléfono con código de país\
-          <input type="tel" id="wa-number" autocomplete="off" maxlength="20" inputmode="tel"></label>\
-        <label for="wa-draft">Mensaje</label>\
-        <textarea id="wa-draft" maxlength="2000" rows="2" autocomplete="off" autocapitalize="sentences"></textarea>\
-        <div class="dialog-actions"><button type="button" class="soft" id="wa-compose-open" hidden>Abrir en WhatsApp</button><button type="submit" class="soft primary" id="wa-send">Enviar</button></div>\
+        <div class="wa-recipient" id="wa-recipient" hidden>\
+          <div class="wa-recipient-options">\
+            <button type="button" class="soft" id="wa-pick">Contactos del teléfono</button>\
+            <button type="button" class="soft" id="wa-pick-whatsapp">Elegir en WhatsApp</button>\
+            <button type="button" class="soft" id="wa-manual" aria-controls="wa-number-label">Escribir número</button>\
+          </div>\
+          <label id="wa-number-label" hidden>Teléfono con código de país\
+            <input type="tel" id="wa-number" autocomplete="off" maxlength="26" inputmode="tel"></label>\
+          <p class="wa-hint" id="wa-recipient-name" hidden></p>\
+        </div>\
+        <div class="wa-draft-row">\
+          <label class="wa-draft-label" for="wa-draft">Mensaje\
+            <textarea id="wa-draft" maxlength="2000" rows="2" autocomplete="off" autocapitalize="sentences"></textarea></label>\
+          <button type="submit" class="soft primary" id="wa-send">Enviar</button>\
+        </div>\
+        <button type="button" class="soft" id="wa-compose-open" hidden>Abrir en WhatsApp</button>\
         <p class="wa-hint" id="wa-compose-status" role="status"></p>\
       </form>\
     </dialog>\
     <dialog class="glass wa-full" id="wa-settings" aria-labelledby="wa-settings-title">\
       <div class="dialog-head"><h2 id="wa-settings-title">Ajustes de WhatsApp</h2>\
-        <button type="button" class="icon-btn" id="wa-close-settings" aria-label="Cerrar ajustes de WhatsApp"></button></div>\
+        <button type="button" class="wa-icon" id="wa-close-settings" aria-label="Cerrar ajustes de WhatsApp"></button></div>\
       <label class="wa-privacy"><input type="checkbox" id="wa-private"> Ocultar vistas previas</label>\
       <h3>Respuestas rápidas</h3><div id="wa-presets"></div>\
       <button type="button" class="soft primary" id="wa-save-presets">Guardar respuestas</button>\
@@ -70,6 +87,7 @@ if (window.PhoneBoxWhatsApp) {
 
   function fillIcon(id, glyph) { wa(id).innerHTML = icon(glyph); }
   fillIcon('wa-back', 'back');
+  fillIcon('wa-config', 'settings');
   fillIcon('wa-close-compose', 'close');
   fillIcon('wa-close-settings', 'close');
 
@@ -108,7 +126,7 @@ if (window.PhoneBoxWhatsApp) {
   function showWhatsApp() {
     visible = true;
     waShell.dataset.whatsapp = 'open';
-    wa('wa-chats').hidden = wa('wa-thread').hidden = false;
+    wa('wa-toolbar').hidden = wa('wa-chats').hidden = wa('wa-thread').hidden = false;
     wa('metrics').hidden = waShell.querySelector('.actions').hidden = true;
     renderWhatsApp();
     refreshNative();
@@ -121,7 +139,7 @@ if (window.PhoneBoxWhatsApp) {
     if (wa('wa-compose').open) wa('wa-compose').close();
     visible = false;
     delete waShell.dataset.whatsapp;
-    wa('wa-chats').hidden = wa('wa-thread').hidden = true;
+    wa('wa-toolbar').hidden = wa('wa-chats').hidden = wa('wa-thread').hidden = true;
     wa('metrics').hidden = waShell.querySelector('.actions').hidden = false;
     wa('wa-list').textContent = wa('wa-messages').textContent = '';
     wa('wa-search').value = '';
@@ -223,17 +241,20 @@ if (window.PhoneBoxWhatsApp) {
     if (!visible) return;
     const chat = active();
     const setup = !waState.installed ? 'Instala WhatsApp oficial y vincula este teléfono.'
-      : !waState.access ? 'Para recibir mensajes, concede acceso a notificaciones a PhoneBox.'
+      : !waState.access ? 'Para recibir mensajes, concede acceso a notificaciones a Stream Deck.'
       : !waState.ready ? 'Esperando el servicio de notificaciones de Android.'
       : waState.chats.length ? '' : 'Todavía no han llegado notificaciones de mensajes.';
     wa('wa-setup').textContent = setup;
     wa('wa-setup').hidden = !setup;
     wa('wa-access').hidden = waState.access || !waState.installed;
     wa('wa-new').disabled = !waState.installed || awaiting || Boolean(pending);
+    wa('wa-archives').disabled = !waState.installed;
     wa('wa-search').disabled = waState.chats.length === 0;
     wa('wa-thread-title').textContent = chat ? chat.name : 'Conversación';
     wa('wa-thread-title').title = chat ? chat.name : '';
-    wa('wa-limit').textContent = chat ? 'Mensajes de notificaciones. Sin historial.' : waLimit;
+    wa('wa-limit').textContent = chat
+      ? (chat.replyHint || 'Mensajes de notificaciones. Sin historial.')
+      : waLimit;
     wa('wa-write').hidden = !chat || !chat.canReply;
     wa('wa-write').disabled = awaiting || Boolean(pending);
     wa('wa-open').hidden = !chat || chat.canReply;
@@ -303,13 +324,15 @@ if (window.PhoneBoxWhatsApp) {
   function openCompose(mode) {
     cancelPending();
     composing = mode;
-    wa('wa-number-label').hidden = mode !== 'new';
+    wa('wa-recipient').hidden = mode !== 'new';
+    wa('wa-number-label').hidden = true;
+    wa('wa-recipient-name').hidden = true;
     wa('wa-compose-open').hidden = true;
     wa('wa-compose-title').textContent = mode === 'new' ? 'Mensaje nuevo' : 'Responder · ' + active().name;
-    wa('wa-send').textContent = mode === 'new' ? 'Abrir en WhatsApp' : 'Enviar';
+    wa('wa-send').textContent = mode === 'new' ? 'Preparar en WhatsApp' : 'Enviar';
     wa('wa-compose-status').textContent = mode === 'new' ? 'Podrás revisar el texto y pulsar Enviar en WhatsApp.' : '';
     wa('wa-compose').showModal();
-    wa(mode === 'new' ? 'wa-number' : 'wa-draft').focus();
+    wa(mode === 'new' ? 'wa-pick' : 'wa-draft').focus();
   }
 
   wa('wa-form').onsubmit = event => {
@@ -318,7 +341,9 @@ if (window.PhoneBoxWhatsApp) {
     const draft = wa('wa-draft').value.trim();
     if (composing === 'new') {
       const number = wa('wa-number').value.replace(/[\s()+-]/g, '');
-      if (!/^[1-9]\d{6,14}$/.test(number)) {
+      if (!/^[1-9]\d{6,14}$/.test(number) || (wa('wa-number').dataset.national === 'true' && !wa('wa-number').value.trim().startsWith('+'))) {
+        wa('wa-number-label').hidden = false;
+        wa('wa-number').focus();
         wa('wa-compose-status').textContent = 'Introduce un número válido con código de país.';
         return;
       }
@@ -341,9 +366,36 @@ if (window.PhoneBoxWhatsApp) {
   wa('wa-compose').addEventListener('close', () => {
     composing = '';
     wa('wa-number').value = wa('wa-draft').value = wa('wa-compose-status').textContent = '';
+    wa('wa-recipient-name').textContent = '';
+    delete wa('wa-number').dataset.national;
   });
+  window.phoneBoxContactSelected = payload => {
+    if (composing !== 'new' || !wa('wa-compose').open) return;
+    const contact = decode(payload);
+    wa('wa-number-label').hidden = false;
+    wa('wa-number').value = contact.number;
+    wa('wa-number').dataset.national = String(!contact.number.startsWith('+'));
+    wa('wa-recipient-name').textContent = contact.name || '';
+    wa('wa-recipient-name').hidden = !contact.name;
+    wa('wa-compose-status').textContent = contact.number.startsWith('+') ? '' : 'Confirma el número con el prefijo internacional, incluido el signo +.';
+    wa('wa-draft').focus({ preventScroll: true });
+  };
+
+  wa('wa-pick').onclick = () => waBridge.pickPhoneContact();
+  wa('wa-archives').onclick = wa('wa-pick-whatsapp').onclick = () => waBridge.openWhatsApp('');
+  wa('wa-manual').onclick = () => {
+    wa('wa-number-label').hidden = false;
+    wa('wa-number').focus();
+  };
+  wa('wa-number').oninput = () => {
+    wa('wa-recipient-name').textContent = '';
+    wa('wa-recipient-name').hidden = true;
+  };
+  wa('wa-draft').addEventListener('focus', () => wa('wa-compose').classList.add('wa-writing'));
+  wa('wa-draft').addEventListener('blur', () => wa('wa-compose').classList.remove('wa-writing'));
   wa('wa-search').oninput = renderChats;
   wa('wa-back').onclick = closeWhatsApp;
+  wa('wa-config').onclick = openSettings;
   wa('wa-cancel').onclick = () => { cancelPending(); note('Envío cancelado.'); };
   wa('wa-close-compose').onclick = () => wa('wa-compose').close();
   wa('wa-close-settings').onclick = () => wa('wa-settings').close();

@@ -6,7 +6,7 @@ static class StartupRegistration
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string ValueName = "PhoneBox";
-    static string Command => $"\"{Environment.ProcessPath ?? throw new IOException("No se encontró el ejecutable de PhoneBox.")}\" --startup";
+    static string Command => $"\"{Environment.ProcessPath ?? throw new IOException("No se encontró el ejecutable de Stream Deck.")}\" --startup";
 
     public static bool Enabled
     {

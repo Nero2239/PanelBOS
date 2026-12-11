@@ -42,7 +42,7 @@ sealed class EditorForm : Form
         this.controller = controller;
         this.pairing = pairing;
         draft = controller.Config;
-        Text = "PhoneBox · Editor";
+        Text = "Stream Deck · Editor";
         Icon = TrayContext.AppIcon(SystemInformation.IconSize);
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -68,7 +68,7 @@ sealed class EditorForm : Form
         var heading = new EditorTheme.Header
         {
             Dock = DockStyle.Top, Height = 52, Padding = new Padding(15, 0, 0, 0),
-            Text = "PhoneBox   ·   Editor de Windows   ·   USB", TextAlign = ContentAlignment.MiddleLeft,
+            Text = "Stream Deck   ·   Editor de Windows   ·   USB", TextAlign = ContentAlignment.MiddleLeft,
             Font = new Font(Font.FontFamily, 14, FontStyle.Bold), ForeColor = EditorTheme.Ice
         };
         Controls.Add(tabs);
@@ -137,7 +137,7 @@ sealed class EditorForm : Form
         var copy = MakeButton("Copiar", () => { if (code.Text.Length > 0) Guarded(() => Clipboard.SetText(code.Text)); });
         var revoke = MakeButton("Revocar enlaces", () =>
         {
-            if (MessageBox.Show(this, "¿Desvincular todos los teléfonos guardados?", "PhoneBox",
+            if (MessageBox.Show(this, "¿Desvincular todos los teléfonos guardados?", "Stream Deck",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             Guarded(() => { pairing.Revoke(); code.Text = ""; Say("Enlaces revocados."); });
         });
@@ -195,7 +195,7 @@ sealed class EditorForm : Form
         Update(null, EventArgs.Empty);
         Activated += Update;
         return Page("Windows", start,
-            new Label { AutoSize = true, Text = "PhoneBox se ejecuta en la bandeja. Usa Salir en su menú para detenerlo." });
+            new Label { AutoSize = true, Text = "Stream Deck se ejecuta en la bandeja. Usa Salir en su menú para detenerlo." });
     }
 
     static TabPage Page(string title, params Control[] controls)
@@ -349,7 +349,7 @@ sealed class EditorForm : Form
     void RemoveButton()
     {
         if (Current is not { IsCustom: true } current) return;
-        if (MessageBox.Show(this, $"¿Eliminar «{current.Name}»?", "PhoneBox", MessageBoxButtons.YesNo,
+        if (MessageBox.Show(this, $"¿Eliminar «{current.Name}»?", "Stream Deck", MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question) != DialogResult.Yes) return;
         SetButtons(Buttons.Where(button => button.Id != current.Id).ToArray());
         selected = "";
@@ -431,7 +431,7 @@ sealed class EditorForm : Form
                 ShortcutFields(button);
                 Note(button.Action == "discord-camera"
                     ? "Sin un atajo que tu cliente de Discord reconozca, el botón aparece como no disponible en segundo plano."
-                    : "Usa el mismo atajo en Discord → Ajustes de usuario → Atajos de teclado. PhoneBox no abre ni enfoca Discord.");
+                    : "Usa el mismo atajo en Discord → Ajustes de usuario → Atajos de teclado. Stream Deck no abre ni enfoca Discord.");
                 break;
             case "discord-open":
                 Field("Destino", Combo([new("voice", "Canal de voz activo"), new("window", "Ventana de Discord")],
@@ -614,7 +614,7 @@ sealed class EditorForm : Form
     public bool ConfirmExit()
     {
         if (!dirty) return true;
-        const string question = "Hay cambios sin guardar. ¿Salir de PhoneBox y descartarlos?";
+        const string question = "Hay cambios sin guardar. ¿Salir de Stream Deck y descartarlos?";
         return MessageBox.Show(Visible ? this : null, question, Text, MessageBoxButtons.YesNo,
             MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
     }
@@ -631,7 +631,7 @@ sealed class EditorForm : Form
     void Warn(string message)
     {
         Say(message);
-        MessageBox.Show(this, message, "PhoneBox", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        MessageBox.Show(this, message, "Stream Deck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     void Guarded(Action action)

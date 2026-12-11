@@ -134,7 +134,9 @@ input:not([type="checkbox"]),select{color:#f0fbff;background:#091e36;border:1px 
 [data-motion="on"] .portrait.blink .nozomi-eyelids{animation:nozomi-blink .19s both}
 [data-motion="on"] .portrait.idle-shift{animation:nozomi-idle 2.3s ease-in-out}
 @keyframes nozomi-blink{0%,100%{opacity:0}33%,60%{opacity:1}}
-@keyframes nozomi-idle{0%,100%{transform:translate(0,0) rotate(0)}46%{transform:translate(2px,-3px) rotate(.8deg)}}
+@keyframes nozomi-idle{0%,100%{transform:none}52%{transform:translateY(-1px) scaleY(1.018) rotate(.45deg)}}
+[data-motion="on"] .nozomi-art.tap{animation:nozomi-greeting .55s ease-out;transform-origin:center 88%}
+@keyframes nozomi-greeting{0%,100%{transform:none}35%{transform:translateY(-3px) rotate(-1.1deg)}62%{transform:translateY(1px) rotate(.5deg)}}
 @media(prefers-reduced-motion:reduce){
   [data-motion="on"] .portrait.blink .nozomi-eyelids,
   [data-motion="on"] .portrait.idle-shift{animation:none}
@@ -155,8 +157,8 @@ body::before{background:repeating-linear-gradient(152deg,transparent 0,transpare
  background:linear-gradient(#6fa7be,#396b8d 46%,#245170 49%,#153656);
  box-shadow:inset 0 0 0 2px #d1fcff2e,inset 0 -2px 4px #38c8d74d,0 2px 8px #071a38b5}
 .brandmark{width:30px;height:30px;border-radius:9px;margin-right:7px;flex:none}
-.brand{margin-right:12px}
-h1{font-size:21px;font-weight:750;letter-spacing:-.05em;text-shadow:0 2px 4px #0c2948}
+.brand{margin-right:12px;flex:none}
+h1{white-space:nowrap;font-size:21px;font-weight:750;letter-spacing:-.05em;text-shadow:0 2px 4px #0c2948}
 .top small{display:none}
 .tabs{display:flex;min-width:0;flex:1}
 .tabs button{padding:0 8px;min-height:48px;font-size:12px;color:#edfaff;background:transparent;box-shadow:none;border-color:transparent}
@@ -178,7 +180,7 @@ h1{font-size:21px;font-weight:750;letter-spacing:-.05em;text-shadow:0 2px 4px #0
  background:radial-gradient(ellipse at 54% 95%,#c5fffcb0,transparent 63%),linear-gradient(90deg,#c2ffff6b,#33799826 23%,#52c6d15e 59%,#b0feff68)}
 .mascot::before{display:none}
 .mascot::after{bottom:0;height:9%;background:radial-gradient(ellipse at 50% 15%,#efffff,#92ecec 37%,#438caa 65%,#274e6a)}
-.portrait{top:9%;bottom:7%;right:8%;left:8%}
+.portrait{top:5%;bottom:6%;right:3%;left:3%;transform-origin:center 87%}
 .portrait .nozomi-art{width:auto;filter:drop-shadow(0 4px 5px #173d6769)}
 [data-link="offline"] .mascot .portrait{opacity:1;filter:none}
 .orb,[data-link="offline"] .orb{background:none;top:21%;left:-13%;right:-13%;bottom:24%;border-color:#afffff96;box-shadow:0 0 8px #76ffff7d;transform:rotate(-35deg)}
@@ -273,7 +275,7 @@ dialog::backdrop{background:#021424ce}
 @media(max-width:675px){
   #phonebox{padding:7px;gap:7px}
   .brandmark{display:none}.brand{margin-right:4px}
-  h1{font-size:19px}.tabs svg{display:none}.tabs button{padding:0 6px}
+  h1{font-size:18px}.tabs svg{display:none}.tabs button{padding:0 6px}
   .grid{grid-template-columns:minmax(110px,20.5%) minmax(164px,34.5%) minmax(187px,1fr);gap:7px}
   .dial{--dial-size:45px}.dial output{font-size:16px}
   .metrics,.actions{padding:6px 7px}

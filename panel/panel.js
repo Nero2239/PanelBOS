@@ -16,7 +16,7 @@ const slider = (key, label, glyph) => `<div class="level" id="${key}-level"><lab
 
 $('phonebox').innerHTML = `
   <header class="top glass">
-    <div class="brand"><span class="brandmark">${icon('box')}</span><div><h1>PhoneBox</h1><small>Panel táctil para Windows</small></div></div>
+    <div class="brand"><span class="brandmark">${icon('box')}</span><div><h1>Stream Deck</h1><small>Panel táctil para Windows</small></div></div>
     <nav class="tabs" aria-label="Perfiles">
       <button type="button" id="desktop-tab" aria-pressed="true">${icon('screen')} Escritorio</button>
       <button type="button" id="obs-tab" aria-pressed="false">${icon('obs')} OBS</button>
@@ -33,7 +33,7 @@ $('phonebox').innerHTML = `
       <div class="mascot-label"><h2 id="nozomi-title">Nozomi</h2></div>
       <button type="button" class="mascot" id="nozomi" aria-label="Nozomi, consultar estado">
         <span class="orb"></span><span class="portrait">
-          <svg class="nozomi-art" width="560" height="1024" viewBox="0 0 560 1024"
+          <svg class="nozomi-art" width="452" height="1024" viewBox="74 0 452 1024"
                xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true">
             <image href="nozomi.png" xlink:href="nozomi.png" width="560" height="1024"/>
             <g class="nozomi-eyelids">
@@ -779,6 +779,11 @@ for (const action of ['previous','toggle','next'])
 $('cancel-sleep').onclick = () => $('sleep-dialog').close();
 $('confirm-sleep').onclick = () => { $('sleep-dialog').close(); void run(sleepButton, true); };
 $('nozomi').onclick = () => {
+  if (prefs.motion && !reducedMotion.matches) {
+    art.classList.remove('tap');
+    void art.getBoundingClientRect();
+    art.classList.add('tap');
+  }
   const message = $('mascot-message');
   message.textContent = statusLine();
   message.hidden = false;
@@ -835,7 +840,7 @@ if (demo) {
       const result = await request('/api/pair', '', { code });
       if (result.status !== 200 || !result.data || !result.data.token) {
         status.textContent = (result.data && result.data.error) ||
-          'Sin conexión. Revisa PhoneBox, el cable de datos y la autorización USB.';
+          'Sin conexión. Revisa Stream Deck, el cable de datos y la autorización USB.';
         return;
       }
       prefs.token = result.data.token;
@@ -867,5 +872,8 @@ function idleAnimation(name, minimum, variation) {
     idleAnimation(name, minimum, variation);
   }, minimum + Math.random() * variation);
 }
+art.addEventListener('animationend', event => {
+  if (event.animationName === 'nozomi-greeting') art.classList.remove('tap');
+});
 idleAnimation('blink', 2900, 4000);
 idleAnimation('idle-shift', 8500, 9000);

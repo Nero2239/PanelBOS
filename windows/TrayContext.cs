@@ -25,7 +25,7 @@ sealed class TrayContext : ApplicationContext
 
         tray = new NotifyIcon
         {
-            Icon = AppIcon(SystemInformation.SmallIconSize), Text = "PhoneBox", ContextMenuStrip = menu, Visible = true
+            Icon = AppIcon(SystemInformation.SmallIconSize), Text = "Stream Deck", ContextMenuStrip = menu, Visible = true
         };
         tray.DoubleClick += (_, _) => ShowEditor();
         requests.Tick += (_, _) =>
@@ -73,7 +73,7 @@ sealed class TrayContext : ApplicationContext
         catch (Exception ex) when (StartupRegistration.IsUnavailable(ex))
         {
             MessageBox.Show("Windows no permitió cambiar el inicio automático. " + ex.Message,
-                "PhoneBox", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "Stream Deck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 

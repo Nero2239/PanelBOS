@@ -132,7 +132,7 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
 
             var key = (token, action.RequestId);
             if (requests.TryGetValue(key, out var sent)) return sent;
-            if (requests.Count >= 20_000) return new(false, "Reinicia PhoneBox para continuar enviando acciones.");
+            if (requests.Count >= 20_000) return new(false, "Reinicia Stream Deck para continuar enviando acciones.");
             var profile = profiles;
             if (action.Revision != profile.Revision)
                 return new(false, "Cambió el perfil. Revisa los botones actualizados y vuelve a pulsar.");
