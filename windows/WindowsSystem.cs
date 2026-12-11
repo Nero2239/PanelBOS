@@ -3,7 +3,8 @@ using System.Runtime.InteropServices;
 
 namespace PhoneBox;
 
-record SystemState(int? Cpu, int? Ram, int? Disk, string Drive, int? Volume, bool? Muted);
+record SystemState(int? Cpu, int? Ram, int? Disk, string Drive, int? Volume, bool? Muted, int? MicGain = null, int? Gpu = null,
+    double? RamUsedGiB = null, double? RamTotalGiB = null, bool CanSleep = false);
 
 sealed class WindowsSystem : IDisposable
 {
@@ -11,6 +12,7 @@ sealed class WindowsSystem : IDisposable
     readonly DriveInfo drive = new(Path.GetPathRoot(Environment.SystemDirectory)!);
     IntPtr diskQuery;
     IntPtr diskIdle;
+    readonly GpuUsage gpu = new();
 
     public WindowsSystem()
     {
@@ -23,6 +25,8 @@ sealed class WindowsSystem : IDisposable
     {
         int? cpu = null, ram = null, disk = null, volume = null;
         bool? muted = null;
+        int? micGain = null;
+        double? ramUsed = null, ramTotal = null;
         if (GetSystemTimes(out var idle, out var kernel, out var user))
         {
             var total = kernel + user;
@@ -32,7 +36,11 @@ sealed class WindowsSystem : IDisposable
         }
         var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
         if (GlobalMemoryStatusEx(ref memory) && memory.TotalPhysical > 0)
+        {
             ram = Percent(100 - 100.0 * memory.AvailablePhysical / memory.TotalPhysical);
+            ramTotal = Math.Round(memory.TotalPhysical / 1073741824.0, 1);
+            ramUsed = Math.Round((memory.TotalPhysical - memory.AvailablePhysical) / 1073741824.0, 1);
+        }
 
         if (diskIdle != IntPtr.Zero && PdhCollectQueryData(diskQuery) == 0 &&
             PdhGetFormattedCounterValue(diskIdle, 0x200, IntPtr.Zero, out var value) == 0 && value.Status <= 1)
@@ -48,10 +56,13 @@ sealed class WindowsSystem : IDisposable
             });
         }
         catch (COMException) { }
-        return new(cpu, ram, disk, drive.Name.TrimEnd('\\'), volume, muted);
+        try { micGain = UseAudio(ReadLevel, flow: 1); }
+        catch (COMException) { }
+        return new(cpu, ram, disk, drive.Name.TrimEnd('\\'), volume, muted, micGain, gpu.Read(),
+            ramUsed, ramTotal, IsPwrSuspendAllowed());
     }
 
-    public (int Volume, bool Muted) Audio(string action) => UseAudio(audio =>
+    public (int Volume, bool Muted) Audio(string action, int? level = null) => UseAudio(audio =>
     {
         var context = Guid.Empty;
         if (action == "mute")
@@ -59,6 +70,8 @@ sealed class WindowsSystem : IDisposable
             Marshal.ThrowExceptionForHR(audio.GetMute(out var muted));
             Marshal.ThrowExceptionForHR(audio.SetMute(!muted, ref context));
         }
+        else if (level is { } absolute)
+            Marshal.ThrowExceptionForHR(audio.SetMasterVolumeLevelScalar(absolute / 100f, ref context));
         else
         {
             Marshal.ThrowExceptionForHR(audio.GetMasterVolumeLevelScalar(out var current));
@@ -70,6 +83,25 @@ sealed class WindowsSystem : IDisposable
         return (Percent(volume * 100), mutedAfter);
     });
 
+    public int AdjustMic(int level) => UseAudio(audio =>
+    {
+        var context = Guid.Empty;
+        Marshal.ThrowExceptionForHR(audio.SetMasterVolumeLevelScalar(level / 100f, ref context));
+        return ReadLevel(audio);
+    }, flow: 1);
+
+    static int ReadLevel(IAudioEndpointVolume audio)
+    {
+        Marshal.ThrowExceptionForHR(audio.GetMasterVolumeLevelScalar(out var level));
+        return Percent(level * 100);
+    }
+
+    public static void Sleep()
+    {
+        if (!IsPwrSuspendAllowed() || !Application.SetSuspendState(PowerState.Suspend, false, false))
+            throw new IOException("Windows no permitió suspender esta PC.");
+    }
+
     public static void Open(string target)
     {
         var configuredObs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
@@ -79,6 +111,7 @@ sealed class WindowsSystem : IDisposable
             "browser" => "http://127.0.0.1:43171/panel/demo.html",
             "explorer" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
             "obs" => configuredObs,
+            "windows-camera" => "microsoft.windows.camera:",
             _ => target
         };
         var info = new ProcessStartInfo(path) { UseShellExecute = true };
@@ -90,7 +123,9 @@ sealed class WindowsSystem : IDisposable
         using var process = Process.Start(info);
     }
 
-    static T UseAudio<T>(Func<IAudioEndpointVolume, T> action)
+    static T UseAudio<T>(Func<IAudioEndpointVolume, T> action, int flow = 0) => UseEndpoint(flow, action);
+
+    internal static TResult UseEndpoint<TEndpoint, TResult>(int flow, Func<TEndpoint, TResult> action)
     {
         var enumerator = (IDeviceEnumerator)Activator.CreateInstance(
             Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))!)!;
@@ -98,10 +133,10 @@ sealed class WindowsSystem : IDisposable
         object? endpoint = null;
         try
         {
-            Marshal.ThrowExceptionForHR(enumerator.GetDefaultAudioEndpoint(0, 1, out device));
-            var id = typeof(IAudioEndpointVolume).GUID;
+            Marshal.ThrowExceptionForHR(enumerator.GetDefaultAudioEndpoint(flow, 1, out device));
+            var id = typeof(TEndpoint).GUID;
             Marshal.ThrowExceptionForHR(device.Activate(ref id, 23, IntPtr.Zero, out endpoint));
-            return action((IAudioEndpointVolume)endpoint);
+            return action((TEndpoint)endpoint);
         }
         finally
         {
@@ -111,10 +146,11 @@ sealed class WindowsSystem : IDisposable
         }
     }
 
-    static int Percent(double value) => (int)Math.Clamp(Math.Round(value), 0, 100);
+    internal static int Percent(double value) => (int)Math.Clamp(Math.Round(value), 0, 100);
 
     public void Dispose()
     {
+        gpu.Dispose();
         if (diskQuery != IntPtr.Zero) PdhCloseQuery(diskQuery);
     }
 
@@ -132,6 +168,8 @@ sealed class WindowsSystem : IDisposable
         [FieldOffset(8)] public double Value;
     }
 
+    [DllImport("powrprof.dll")] [return: MarshalAs(UnmanagedType.U1)]
+    static extern bool IsPwrSuspendAllowed();
     [DllImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
     static extern bool GetSystemTimes(out ulong idle, out ulong kernel, out ulong user);
     [DllImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)]

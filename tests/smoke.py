@@ -223,6 +223,31 @@ def exercise(headers, obs_server, address=USB, pin=None, launch=False):
     return payload
 
 
+def exercise_levels(headers, state):
+    system = state["system"]
+    assert isinstance(system["canSleep"], bool)
+    if system["ramTotalGiB"] is not None:
+        assert 0 <= system["ramUsedGiB"] <= system["ramTotalGiB"]
+    if system["gpu"] is not None:
+        assert 0 <= system["gpu"] <= 100
+    action(headers, action_payload(state, "system-sleep"), ok=False)
+    for button, key in (("system-volume", "volume"), ("system-mic", "micGain")):
+        for invalid in (-1, 101, None):
+            action(headers, dict(action_payload(state, button), value=invalid), ok=False)
+        before = system[key]
+        if before is None:
+            print(f"{key}: dispositivo no disponible; se verificó la validación.")
+            continue
+        desired = before + 5 if before <= 95 else before - 5
+        try:
+            reply = action(headers, dict(action_payload(state, button), value=desired))
+            assert abs(reply["system"][key] - desired) <= 2, reply
+            wait_state(headers, lambda current: current["system"][key] == reply["system"][key])
+        finally:
+            action(headers, dict(action_payload(state, button), value=before))
+        print(f"{key}: nivel absoluto aplicado y restaurado.")
+
+
 def start(exe):
     TEST_DIR.mkdir(parents=True, exist_ok=True)
     with (TEST_DIR / "server.log").open("ab") as log:
@@ -357,6 +382,7 @@ def main():
                         action(headers, action_payload(state, "down" if increase else "up"))
                 print("Volumen inmediato con OBS ocupado y estado devuelto en el acuse.")
             old = exercise(headers, fixture, launch=True)
+            exercise_levels(headers, wait_state(headers, lambda item: True))
 
 
             fixture.enabled = False

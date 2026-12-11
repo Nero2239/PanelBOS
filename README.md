@@ -1,4 +1,4 @@
-# PhoneBox 0.2.0
+# PhoneBox 0.2.1
 
 Panel táctil horizontal para controlar una PC con Windows desde Android. Nozomi ocupa la cápsula de la izquierda. El centro reúne CPU, RAM, actividad de disco y el volumen de Windows. A la derecha, **Escritorio**, **OBS**, **Discord** y **Spotify** muestran hasta seis acciones por página en dos columnas. El único enlace del teléfono a la PC es el cable USB. La configuración se guarda en el editor nativo de Windows. Si un perfil tiene más botones de los que caben, el panel los reparte en páginas.
 
@@ -122,6 +122,13 @@ python .\tests\smoke.py .\dist\windows\PhoneBox.exe
 
 La prueba modifica temporalmente el volumen, lo restaura, reproduce un WAV breve y solicita abrir `whoami.exe`. Guarda configuraciones de prueba independientes en `dist\smoke-*`. Comprueba autenticación, métricas, audio, migración de perfiles, acciones OBS simuladas, límites de Discord, deduplicación y persistencia al reiniciar.
 
+### Estado de 0.2.1
+
+- **Windows.** Se compiló el EXE y se abrió el editor WinForms con la cuadrícula nativa. Pasó `tests/smoke.py`, incluido el cambio y la restauración del volumen de salida y la ganancia del micrófono. La regresión con OBS simulado confirmó que el volumen sigue respondiendo durante una consulta lenta.
+- **Chrome.** Se verificaron 740 × 360 y 568 × 320. Las seis acciones de Escritorio quedaron visibles en dos columnas. A 568 × 320 midieron 106 × 54 px cada una. Se comprobó Ajustes y se recorrieron los flujos simulados de OBS y Spotify.
+- **Moto Z2.** Se instaló el APK firmado de 0.2.1. Con Chromium 74 se revisaron Escritorio, OBS, Discord, Spotify, Ajustes y el estado desconectado. Por USB se mostraron métricas de CPU, RAM, disco y GPU, además de los niveles de audio de Windows. También se repitió la prueba a 568 × 320 en ese WebView. Quedaron visibles las seis acciones de Escritorio y Emparejar en Ajustes. La resolución del teléfono se restauró al terminar.
+- **Pendientes de prueba real.** La sesión de Spotify estaba cerrada durante la captura del teléfono. Falta probar con una pista qué cambios acepta el cliente para posición, aleatorio y repetir y comprobar su volumen en el mezclador. También quedan por comprobar la apertura real de Cámara y la suspensión completa. La comprobación automática verifica que suspender exige confirmación.
+
 ### Estado de 0.2.0
 
 - **Windows.** Se compiló el EXE 0.2.0 y se abrió la ventana nativa «PhoneBox · Editor». Pasó `tests/smoke.py`, incluidos el volumen y el silencio reales, la apertura de un ejecutable propio, el rechazo de un atajo cuando el proceso requerido no estaba activo, OBS simulado, deduplicación y persistencia.
@@ -197,50 +204,12 @@ Aceptación: otra persona en la llamada escucha el sonido elegido, sin que Disco
 
 ### 4. Rediseño Frutiger Aero
 
-Referencias en `docs/design/`: [Dashboard](docs/design/dashboard.jpg), [Discord](docs/design/discord.jpg), [Spotify](docs/design/spotify.jpg), [editor](docs/design/editor.jpg), [WhatsApp (boceto)](docs/design/whatsapp.png) y [estilos](docs/design/aero-theme.css). Las imágenes marcan el estilo; sus nombres, cifras, canciones y usuarios son de ejemplo y no deben aparecer en la app.
+Implementado en 0.2.1 a partir de la composición aprobada y de las referencias de [Escritorio](docs/design/dashboard.jpg), [Spotify](docs/design/spotify.jpg) y [editor](docs/design/editor.jpg). El panel usa HTML, CSS y JavaScript compatibles con Chromium 74. El editor conserva controles nativos de WinForms, una cuadrícula de botones configurados y la acción **Guardar y sincronizar**.
 
-**Framework.** El panel es HTML, CSS y JavaScript sin dependencias (`panel/`) dentro de un WebView. No agregar React ni un paso de compilación: los componentes JSX originales sirven solo como boceto. El editor sigue siendo WinForms nativo.
-
-**Compatibilidad.** El mínimo es Chromium 74. No usar `backdrop-filter` (76), `gap` en flexbox (84), `inset` (87), `?.` ni `??`. Simular el vidrio con degradados. Respetar la CSP actual (sin fuentes ni recursos externos).
-
-**Tamaño.** Diseñar para 740 × 360 y 568 × 320 con botones de al menos 48 × 48 px. Una sola barra superior (no cabecera más barra inferior). Paginar lo que no quepa. Revisar el contraste del texto.
-
-**Regla de datos.** Cada cifra, estado activo o lista sale de la PC o de Android. Si no hay dato, mostrar «—» u ocultar el control con su motivo. Nada de interruptores que solo cambian en pantalla.
-
-**Pestañas:** Escritorio (el «Dashboard»), OBS (se conserva), Discord, Spotify, WhatsApp y Ajustes. No agregar «Macros», «PED Companion» ni «Profiles» vacías.
-
-#### Escritorio
-
-| Elemento del diseño | Fuente real | Trabajo |
-| --- | --- | --- |
-| PED, TAP TO TALK, Voice Assist | `nozomi.png` y las reacciones actuales | Tocar muestra el estado, como hoy. No hay asistente de voz: quitar esos rótulos. |
-| Mood | Ninguna | Quitar. |
-| PC LINK, latencia | Estado del enlace USB | Mostrar latencia solo si se mide la ida y vuelta real. |
-| CPU, RAM, Disco | `system.cpu`, `ram`, `disk` (porcentajes) | Ya existen. Los GB de RAM requieren ampliar `SystemState`. |
-| GPU | Contadores «GPU Engine» de Windows (uso) | Nuevo. |
-| Temperaturas y ventilador | Windows no ofrece una API general | Ocultar hasta tener un sensor verificado en esta PC. |
-| System Volume (deslizador) | `system.volume` | Nueva acción con valor 0–100. |
-| Mic Gain | Entrada predeterminada de Windows (Core Audio) | Nuevo: leer y ajustar. |
-| Anterior, pausa, siguiente | Botones de Spotify | Ya existen. |
-| Stream Audio | Sin definición | Quitar hasta decidir qué debe controlar. |
-| Mute Mic, Discord, OBS REC, Spotify, Browser | Acciones actuales | Hoy cada perfil tiene sus botones: para mezclarlos en una cuadrícula 4 × 3 hay que permitir referencias a botones de otros perfiles. Conservar la confirmación de grabación. |
-| Task Mgr, Screenshot | Botones propios: `Ctrl+Shift+Esc` y `Win+Shift+S` | Se crean en el editor; comprobar en Windows. |
-| Sleep PC | Ninguna | Acción nueva con confirmación en el teléfono. |
-| Camera (de Windows) | URI `microsoft.windows.camera:` | «Abrir programa» hoy solo admite `.exe`. |
-| Lighting FX, PED Mood | Sin integración | Quitar. |
-| PED Settings, Custom Macro | Ajustes y editor actuales | PED Settings abre Ajustes. Los botones propios se crean en la PC. |
-
-El protocolo de acciones (`PhoneAction` y el puente Java) solo envía el identificador. Para deslizadores, agregar un valor validado en Windows y enviarlo al soltar.
-
-#### Spotify
-
-| Elemento | Fuente real | Trabajo |
-| --- | --- | --- |
-| Título, artista, portada, progreso, play/pausa | Sesión multimedia de Windows | Ya existen. |
-| Buscar posición, aleatorio, repetir | La misma sesión (`TryChangePlaybackPositionAsync`, `TryChangeShuffleActiveAsync`, `TryChangeAutoRepeatModeAsync`) | Nuevo. Desactivar si la sesión no lo admite. |
-| Volumen | Mezclador de Windows (volumen de la sesión de Spotify) | Nuevo. No es el deslizador interno de Spotify. |
-| Cola, Open Playlist, Shuffle All | [API web de Spotify](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) | Fase opcional: OAuth con PKCE e internet; el modo desarrollo [exige Premium y limita los usuarios](https://techcrunch.com/2026/02/06/spotify-changes-developer-mode-api-to-require-premium-accounts-limits-test-users/). Ocultar mientras no exista. |
-| Onda animada | Decoración | Animar solo si está reproduciendo. |
+- **Escritorio.** La cápsula de Nozomi queda a la izquierda, con la telemetría y los deslizadores al centro y seis acciones por página a la derecha. CPU, RAM, disco y el motor de GPU más ocupado se leen de Windows. La ficha de RAM muestra GiB usados y totales. Se oculta GPU cuando el contador no está disponible. El volumen de salida y la ganancia de la entrada predeterminada aplican el cambio al soltar el deslizador. La página **Accesos** usa los botones guardados de los otros perfiles, la Cámara de Windows y la suspensión con confirmación cuando Windows la permite. Puedes crear tus propios accesos a Administrador de tareas y Recortes en el editor con Ctrl+Shift+Esc y Win+Shift+S.
+- **OBS, Discord y Ajustes.** OBS conserva sus cambios de escena, fuente de micrófono y confirmación de detención. Discord conserva los atajos existentes y sus mensajes de disponibilidad. Ajustes mantiene el emparejamiento por USB y los controles de Nozomi.
+- **Spotify.** La ficha muestra la pista, portada, estado y posición cuando están disponibles. Windows indica si la sesión admite cambiar de posición, aleatorio o repetición. El volumen corresponde a las sesiones de audio de Spotify en la salida predeterminada de Windows. La onda se anima al reproducir. La cola y las listas de reproducción quedan fuera de esta fase. [Sesión multimedia de Windows](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssession) · [Core Audio](https://learn.microsoft.com/windows/win32/coreaudio/core-audio-interfaces).
+- **Datos.** El panel conectado muestra las lecturas reales. Sin enlace, los valores muestran **—** y las acciones quedan deshabilitadas. Los datos simulados pertenecen a la demostración identificada como tal.
 
 #### Discord
 
@@ -261,12 +230,6 @@ Sin RPC autorizado, mostrar los controles actuales por atajo, sin participantes 
 #### WhatsApp
 
 Seguir el punto 2 y el boceto. Las respuestas rápidas las define la persona en Ajustes; no vienen precargadas. Para escribir, usar una vista a pantalla completa con el campo arriba: el teclado horizontal tapa la mitad inferior.
-
-#### Editor de Windows
-
-Aplicar el estilo con controles WinForms, sin HTML. «Sync to Phone» es el **Guardar** actual. El enlace es USB: no mostrar Wi-Fi. La cuadrícula visual puede ser un `TableLayoutPanel` de botones junto al inspector actual (captura de atajo, programa, icono). Batería y latencia del teléfono solo si Android las reporta. No precargar los doce botones del boceto como si ya estuvieran configurados.
-
-Aceptación: capturas en el Moto Z2 de cada pestaña, sin texto de ejemplo, y con el panel desconectado mostrando «—».
 
 ## Código
 

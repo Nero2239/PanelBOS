@@ -21,7 +21,8 @@ sealed class EditorForm : Form
     readonly Controller controller;
     readonly Pairing pairing;
     readonly ComboBox profile = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
-    readonly ListBox list = new() { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true };
+    readonly TableLayoutPanel canvas = new() { Dock = DockStyle.Fill, ColumnCount = 2, AutoScroll = true, Padding = new Padding(4) };
+    readonly Dictionary<string, EditorTheme.Tile> tiles = new(StringComparer.Ordinal);
     readonly TableLayoutPanel details = new() { Dock = DockStyle.Fill, AutoScroll = true, ColumnCount = 2 };
     readonly Label status = new() { Dock = DockStyle.Bottom, AutoEllipsis = true, Height = 30, Padding = new Padding(10, 6, 10, 0) };
     readonly Label obsStatus = new() { AutoSize = true };
@@ -32,7 +33,7 @@ sealed class EditorForm : Form
     Settings draft;
     ObsCatalog catalog = new([], []);
     string selected = "";
-    bool loading, dirty;
+    bool dirty;
     int seconds;
     PanelButton? testing;
 
@@ -45,7 +46,9 @@ sealed class EditorForm : Form
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(900, 580);
-        MinimumSize = new Size(780, 520);
+        MinimumSize = new Size(830, 540);
+        BackColor = EditorTheme.Deep;
+        ForeColor = EditorTheme.Ice;
         StartPosition = FormStartPosition.CenterScreen;
 
         add = MakeButton("Nuevo", AddButton);
@@ -54,24 +57,27 @@ sealed class EditorForm : Form
         down = MakeButton("Bajar", () => Reorder(1));
         test = MakeButton("Probar", StartTest);
         discard = MakeButton("Descartar cambios", Discard);
-        save = MakeButton("Guardar", async () => await SaveProfiles());
+        save = MakeButton("Guardar y sincronizar", async () => await SaveProfiles());
 
         var tabs = new TabControl { Dock = DockStyle.Fill };
         tabs.TabPages.Add(ButtonsPage());
         tabs.TabPages.Add(PhonePage());
         tabs.TabPages.Add(ObsPage());
         tabs.TabPages.Add(WindowsPage());
+        var heading = new EditorTheme.Header
+        {
+            Dock = DockStyle.Top, Height = 52, Padding = new Padding(15, 0, 0, 0),
+            Text = "PhoneBox   ·   Editor de Windows   ·   USB", TextAlign = ContentAlignment.MiddleLeft,
+            Font = new Font(Font.FontFamily, 14, FontStyle.Bold), ForeColor = EditorTheme.Ice
+        };
         Controls.Add(tabs);
         Controls.Add(status);
+        Controls.Add(heading);
+        EditorTheme.Apply(this);
+        EditorTheme.Tabs(tabs);
 
         profile.Items.AddRange(ProfileNames);
         profile.SelectedIndexChanged += (_, _) => { selected = ""; Reload(); };
-        list.SelectedIndexChanged += (_, _) =>
-        {
-            if (loading || list.SelectedItem is not Choice choice) return;
-            selected = choice.Value;
-            ShowDetails();
-        };
         countdown.Tick += async (_, _) => await TestTick();
         refresh.Tick += (_, _) => ShowStatus();
         FormClosing += HideOnClose;
@@ -93,15 +99,17 @@ sealed class EditorForm : Form
     {
         var page = new TabPage("Botones y atajos") { Padding = new Padding(8) };
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3 };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var top = Row(new Label { Text = "Perfil", AutoSize = true, Margin = new Padding(3, 8, 6, 0) }, profile);
         layout.Controls.Add(top, 0, 0);
         layout.SetColumnSpan(top, 2);
-        layout.Controls.Add(list, 0, 1);
+        canvas.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        canvas.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        layout.Controls.Add(canvas, 0, 1);
         layout.Controls.Add(details, 1, 1);
         layout.Controls.Add(Row(add, remove, up, down), 0, 2);
         var commands = Row(save, discard, test);
@@ -215,7 +223,12 @@ sealed class EditorForm : Form
 
     static Button MakeButton(string text, Action click)
     {
-        var button = new Button { Text = text, AutoSize = true, Padding = new Padding(6, 2, 6, 2) };
+        var button = new Button
+        {
+            Text = text, AutoSize = true, Padding = new Padding(6, 2, 6, 2), FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(41, 90, 123), ForeColor = EditorTheme.Ice
+        };
+        button.FlatAppearance.BorderColor = Color.FromArgb(122, 183, 208);
         button.Click += (_, _) => click();
         return button;
     }
@@ -244,6 +257,13 @@ sealed class EditorForm : Form
     void Change(Func<PanelButton, PanelButton> edit)
     {
         SetButtons(Buttons.Select(button => button.Id == selected ? edit(button) : button).ToArray());
+        if (Current is { } current && tiles.TryGetValue(current.Id, out var tile))
+        {
+            tile.Text = current.Name;
+            tile.AccessibleName = current.Name;
+            tile.Caption = IconNames.GetValueOrDefault(current.Icon, current.Icon);
+            tile.Invalidate();
+        }
         UpdateCommands();
     }
 
@@ -260,21 +280,46 @@ sealed class EditorForm : Form
         _ => "Volumen"
     };
 
-    static Choice Entry(PanelButton button) => new(button.Id, $"{Group(button.Action)}  ·  {button.Name}");
-
     void Reload()
     {
-        loading = true;
-        list.BeginUpdate();
-        list.Items.Clear();
-        foreach (var button in Buttons.GroupBy(button => Group(button.Action)).SelectMany(group => group))
-            list.Items.Add(Entry(button));
-        var index = list.Items.Cast<Choice>().ToList().FindIndex(choice => choice.Value == selected);
-        if (index < 0 && list.Items.Count > 0) index = 0;
-        list.SelectedIndex = index;
-        selected = index < 0 ? "" : ((Choice)list.Items[index]).Value;
-        list.EndUpdate();
-        loading = false;
+        canvas.SuspendLayout();
+        foreach (var control in canvas.Controls.Cast<Control>().ToArray()) control.Dispose();
+        tiles.Clear();
+        canvas.Controls.Clear();
+        canvas.RowStyles.Clear();
+        var ordered = Buttons.GroupBy(button => Group(button.Action)).SelectMany(group => group).ToArray();
+        if (!ordered.Any(button => button.Id == selected)) selected = ordered.FirstOrDefault()?.Id ?? "";
+        var rows = (ordered.Length + 1) / 2;
+        canvas.RowCount = rows + 1;
+        for (var index = 0; index < rows; index++)
+            canvas.RowStyles.Add(new RowStyle(SizeType.Absolute, 65));
+        for (var index = 0; index < ordered.Length; index++)
+        {
+            var button = ordered[index];
+            var tile = new EditorTheme.Tile
+            {
+                Dock = DockStyle.Fill, Margin = new Padding(4), Text = button.Name,
+                Caption = IconNames.GetValueOrDefault(button.Icon, button.Icon),
+                AccessibleName = button.Name, Selected = button.Id == selected
+            };
+            tile.Click += (_, _) =>
+            {
+                selected = button.Id;
+                foreach (var (id, item) in tiles)
+                {
+                    item.Selected = id == selected;
+                    item.Invalidate();
+                }
+                ShowDetails();
+            };
+            tiles.Add(button.Id, tile);
+            canvas.Controls.Add(tile, index % 2, index / 2);
+        }
+        canvas.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var space = new Panel { Dock = DockStyle.Fill };
+        canvas.Controls.Add(space, 0, rows);
+        canvas.SetColumnSpan(space, 2);
+        canvas.ResumeLayout();
         ShowDetails();
     }
 
@@ -339,16 +384,7 @@ sealed class EditorForm : Form
         if (Current is { } button)
         {
             var name = new TextBox { Text = button.Name, MaxLength = 32 };
-            name.TextChanged += (_, _) =>
-            {
-                Change(item => item with { Name = name.Text });
-                var index = list.SelectedIndex;
-                if (index < 0 || Current is not { } renamed) return;
-                loading = true;
-                list.Items[index] = Entry(renamed);
-                list.SelectedIndex = index;
-                loading = false;
-            };
+            name.TextChanged += (_, _) => Change(item => item with { Name = name.Text });
             Field("Nombre", name);
             Field("Icono", Combo(Controller.Icons.Select(key => new Choice(key, IconNames.GetValueOrDefault(key, key))),
                 button.Icon, value => Change(item => item with { Icon = value })));
@@ -363,6 +399,7 @@ sealed class EditorForm : Form
         }
         details.RowCount++;
         details.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        EditorTheme.Apply(details);
         details.ResumeLayout();
         UpdateCommands();
     }

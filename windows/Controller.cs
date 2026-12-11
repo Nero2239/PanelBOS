@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace PhoneBox;
 
-record PhoneAction(Guid Session, Guid Revision, Guid RequestId, string ButtonId, string? Intent);
+record PhoneAction(Guid Session, Guid Revision, Guid RequestId, string ButtonId, string? Intent, int? Value = null);
 record ActionResult(bool Ok, string Message, SystemState? System = null, ObsState? Obs = null, SpotifyState? Spotify = null);
 record PhoneButton(string Id, string Name, string Icon, string Action, bool Configured, string? Detail, string? Reason = null);
 record PanelState(Guid Session, Guid Revision, SystemState System, ObsState Obs, PhoneButton[] Desktop,
@@ -17,6 +17,18 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
     public static readonly string[] Icons =
         ["minus", "plus", "speaker", "globe", "folder", "obs", "layers", "mic", "record", "bolt", "star", "play",
             "discord", "headphones", "camera", "hangup", "spotify", "back", "next", "pause"];
+    static readonly Dictionary<string, PanelButton> SystemButtons = new[]
+    {
+        new PanelButton("system-volume", "Volumen de Windows", "speaker", "system-volume", ""),
+        new PanelButton("system-mic", "Entrada de micrófono", "mic", "system-mic", ""),
+        new PanelButton("system-sleep", "Suspender PC", "pause", "system-sleep", ""),
+        new PanelButton("windows-camera", "Cámara de Windows", "camera", "open", "windows-camera"),
+        new PanelButton("spotify-seek", "Posición", "play", "spotify-seek", ""),
+        new PanelButton("spotify-shuffle", "Aleatorio", "shuffle", "spotify-shuffle", ""),
+        new PanelButton("spotify-repeat", "Repetir", "repeat", "spotify-repeat", ""),
+        new PanelButton("spotify-volume", "Volumen de Spotify", "speaker", "spotify-volume", "")
+    }.ToDictionary(button => button.Id, StringComparer.Ordinal);
+
     readonly SemaphoreSlim commands = new(1);
     readonly SemaphoreSlim obsGate = new(1);
     readonly SemaphoreSlim spotifyGate = new(1);
@@ -127,12 +139,12 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
 
             var config = profile.Config;
             var button = config.Desktop.Concat(config.Obs).Concat(config.Discord).Concat(config.Spotify)
-                .FirstOrDefault(item => item.Id == action.ButtonId);
+                .FirstOrDefault(item => item.Id == action.ButtonId) ?? SystemButtons.GetValueOrDefault(action.ButtonId ?? "");
             if (button is null) return new(false, "Acción sin configurar en Windows.");
             var advertised = Public(button);
             if (!advertised.Configured) return new(false, advertised.Reason ?? "Acción sin configurar en Windows.");
 
-            var result = await Attempt(config, button, action.Intent);
+            var result = await Attempt(config, button, action.Intent, action.Value);
             requests.Add(key, result);
             var executed = Stopwatch.GetTimestamp();
             if (trace) logger.LogInformation("Latency {Id} {Action} waitMs={Wait:F1} executeMs={Exec:F1} afterMs={After:F1}",
@@ -156,19 +168,27 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
         finally { commands.Release(); }
     }
 
-    async Task<ActionResult> Attempt(Settings config, PanelButton button, string? intent)
+    async Task<ActionResult> Attempt(Settings config, PanelButton button, string? intent, int? value = null)
     {
-        try { return await ExecuteButton(config, button, intent); }
+        try { return await ExecuteButton(config, button, intent, value); }
         catch (Exception ex) when (ex is ObsRejected or IOException or Win32Exception or COMException)
         {
-            var message = ex is COMException ? "Windows no pudo cambiar el volumen de la salida actual."
+            var message = ex is COMException ? "Windows no pudo acceder al control de audio solicitado."
                 : ex is Win32Exception ? "Windows no pudo abrir el programa configurado." : ex.Message;
             return new(false, message);
         }
     }
 
-    async Task<ActionResult> ExecuteButton(Settings config, PanelButton button, string? intent)
+    async Task<ActionResult> ExecuteButton(Settings config, PanelButton button, string? intent, int? value)
     {
+        if (button.Action is "system-volume" or "system-mic" or "spotify-volume" && value is not (>= 0 and <= 100))
+            return new(false, "Introduce un nivel entre 0 y 100.");
+        if (button.Action == "system-sleep")
+        {
+            if (intent != "confirm") return new(false, "Confirma antes de suspender la PC.");
+            WindowsSystem.Sleep();
+            return new(true, "Solicitud de suspensión enviada.");
+        }
         if (Hotkeys.Blocked(button, Hotkeys.ForegroundProcess()) is { } blocked)
             return new(false, blocked + ". No se cambió la ventana activa.");
         if (button.Action == "hotkey")
@@ -183,7 +203,7 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
             await spotifyGate.WaitAsync();
             try
             {
-                var message = await spotify.Perform(button.Action);
+                var message = await spotify.Perform(button.Action, value);
                 spotifyState = await spotify.Read();
                 return new(true, message, Spotify: spotifyState);
             }
@@ -194,12 +214,18 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
             WindowsSystem.Open(button.Target);
             return new(true, "Solicitud de apertura enviada.");
         }
-        if (button.Action is "up" or "down" or "mute")
+        if (button.Action is "up" or "down" or "mute" or "system-volume" or "system-mic")
         {
             lock (audioGate)
             {
-                var (volume, muted) = windows.Audio(button.Action);
-                system = system is { } last ? last with { Volume = volume, Muted = muted } : windows.Read();
+                var last = system ?? windows.Read();
+                if (button.Action == "system-mic")
+                    system = last with { MicGain = windows.AdjustMic(value!.Value) };
+                else
+                {
+                    var (volume, muted) = windows.Audio(button.Action, button.Action == "system-volume" ? value : null);
+                    system = last with { Volume = volume, Muted = muted };
+                }
                 return new(true, "Acción confirmada.", System: system);
             }
         }

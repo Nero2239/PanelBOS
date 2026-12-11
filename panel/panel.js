@@ -8,9 +8,11 @@ const discordNames = { closed: 'Discord cerrado', idle: 'Sin llamada', active: '
   incoming: 'Llamada entrante', unknown: 'Estado no disponible' };
 const linkNames = { usb: 'USB', offline: 'PC desconectada' };
 const control = (id, label, glyph) => `<button type="button" id="${id}" aria-label="${label}" title="${label}">${icon(glyph)}</button>`;
-const meter = (key, label, glyph) => `<div class="metric">
-  <div class="tile-line"><span>${icon(glyph)}${label}</span><output id="${key}-value" aria-label="${label}">—</output></div>
-  <div id="${key}-track" class="track" aria-hidden="true"><i></i></div></div>`;
+const meter = (key, label) => `<div class="metric" id="${key}-metric"><div id="${key}-track" class="dial">
+  <output id="${key}-value" aria-label="${label}">—</output></div><span>${label}</span></div>`;
+const slider = (key, label, glyph) => `<div class="level" id="${key}-level"><label for="${key}-slider">
+  ${icon(glyph)}<span>${label}</span><output id="${key}-value">—</output></label>
+  <input id="${key}-slider" type="range" min="0" max="100" value="0" aria-label="${label}"></div>`;
 
 $('phonebox').innerHTML = `
   <header class="top glass">
@@ -28,7 +30,7 @@ $('phonebox').innerHTML = `
   </header>
   <div class="grid">
     <section class="glass mascot-panel" id="mascot-panel" aria-labelledby="nozomi-title">
-      <div class="mascot-label"><span class="kicker">Mascota</span><h2 id="nozomi-title">Nozomi</h2></div>
+      <div class="mascot-label"><h2 id="nozomi-title">Nozomi</h2></div>
       <button type="button" class="mascot" id="nozomi" aria-label="Nozomi, consultar estado">
         <span class="orb"></span><span class="portrait">
           <svg class="nozomi-art" width="560" height="1024" viewBox="0 0 560 1024"
@@ -48,13 +50,32 @@ $('phonebox').innerHTML = `
       <span id="mascot-info" class="pill mascot-info">PC desconectada</span>
     </section>
     <section class="glass metrics" id="metrics" aria-labelledby="metrics-title">
-      <div class="section-head">${icon('activity')}<h2 id="metrics-title">Rendimiento</h2></div>
-      <div class="metric-list">${meter('cpu','CPU','cpu')}${meter('ram','RAM','ram')}${meter('disk','Disco','disk')}</div>
-      <p class="metric-note" id="metric-note" role="status">Esperando datos de Windows</p>
-      <div class="volume">
-        <div class="volume-title"><span>Volumen de Windows</span><output id="volume-value" aria-label="Volumen de Windows">—</output></div>
-        <div id="volume-track" class="track" aria-hidden="true"><i></i></div>
-        <div class="volume-controls">${control('volume-down','Bajar volumen','minus')}${control('volume-mute','Silenciar salida','speaker')}${control('volume-up','Subir volumen','plus')}</div>
+      <div id="telemetry" class="telemetry">
+        <div class="section-head">${icon('activity')}<h2 id="metrics-title">Rendimiento</h2></div>
+        <div class="metric-list">${meter('cpu','CPU')}${meter('ram','RAM')}${meter('disk','Disco')}${meter('gpu','GPU')}</div>
+        <p class="metric-note" id="metric-note" hidden></p>
+        <div class="level-stack">
+          ${slider('volume','Volumen de Windows','speaker')}${slider('mic-gain','Entrada de micrófono','mic')}
+        </div>
+      </div>
+      <div id="spotify-music" hidden>
+        <div class="section-head">${icon('spotify')}<h2 id="music-title">Spotify</h2></div>
+        <div id="spotify-card" class="spotify-card">
+          <div class="cover">${icon('spotify')}<img id="spotify-art" alt="" hidden></div>
+          <div class="track-info">
+            <strong id="spotify-title"></strong><span id="spotify-artist"></span>
+            <span id="spotify-status" role="status"></span>
+          </div>
+        </div>
+        <div id="spotify-time" hidden>
+          <input id="spotify-progress" type="range" min="0" max="100" value="0" aria-label="Posición de la canción">
+          <span id="spotify-clock"></span>
+        </div>
+        <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="level-stack">${slider('spotify-volume','Volumen de Spotify','speaker')}</div>
+      </div>
+      <div id="media-controls" class="volume-controls">
+        ${control('media-previous','Pista anterior','back')}${control('media-toggle','Reproducir o pausar','play')}${control('media-next','Pista siguiente','next')}
       </div>
     </section>
     <section class="glass actions" aria-labelledby="actions-title">
@@ -74,25 +95,18 @@ $('phonebox').innerHTML = `
           <strong id="obs-state">OBS desconectado</strong>
           <span id="scene-state"></span><span id="mic-state"></span><span id="record-state"></span>
         </div>
-        <div id="spotify-card" class="spotify-card" hidden>
-          <div class="cover">${icon('spotify')}<img id="spotify-art" alt="" hidden></div>
-          <div class="track-info">
-            <strong id="spotify-title"></strong><span id="spotify-artist"></span>
-            <span id="spotify-status" role="status"></span>
-            <div id="spotify-time" hidden>
-              <div id="spotify-progress" class="track" role="progressbar" aria-label="Avance de la canción"><i></i></div>
-              <span id="spotify-clock"></span>
-            </div>
-          </div>
-        </div>
         <div id="action-grid"></div>
       </div>
     </section>
   </div>
-  <footer class="footer">
-    <span>${icon('link')}<span id="hint" role="status"></span></span>
-    <span id="feedback" role="status"></span>
-  </footer>
+  <div class="notice" id="feedback" role="status" hidden></div>
+  <span class="sr-only" id="hint" role="status"></span>
+  <dialog class="glass" id="sleep-dialog" aria-labelledby="sleep-title">
+    <h2 id="sleep-title">¿Suspender la PC?</h2>
+    <p class="dialog-body">El panel perderá el enlace hasta que Windows vuelva a activarse.</p>
+    <div class="dialog-actions"><button class="soft" type="button" id="cancel-sleep" autofocus>Cancelar</button>
+      <button class="soft danger" type="button" id="confirm-sleep">Suspender</button></div>
+  </dialog>
   <dialog class="glass" id="settings-dialog" aria-labelledby="settings-title">
     <div class="dialog-head"><h2 id="settings-title">Ajustes</h2>
       <button class="icon-btn" id="close-settings" aria-label="Cerrar ajustes">${icon('close')}</button></div>
@@ -108,7 +122,7 @@ $('phonebox').innerHTML = `
             <option value="incoming">Llamada entrante</option><option value="closed">Discord cerrado</option>
             <option value="unknown">Estado no disponible</option></select>
         </label>` : `
-        <label>Código de emparejamiento<input id="code" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="6" placeholder="000000"></label>
+        <label>Código de emparejamiento<input id="code" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="6" placeholder="6 dígitos"></label>
         <small class="status-note" id="pair-help">Genera un código en el editor de Windows.</small>
         <p class="status-note" id="pair-status" role="status"></p>`}
     </div>
@@ -163,14 +177,60 @@ const spotifyButtons = [
   makeButton('spotify-toggle','Reproducir / Pausar','play'), makeButton('spotify-previous','Anterior','back'),
   makeButton('spotify-next','Siguiente','next'), makeButton('spotify-open','Abrir Spotify','spotify')
 ];
+const spotifyOptions = [makeButton('spotify-shuffle','Aleatorio','shuffle'),makeButton('spotify-repeat','Repetir','repeat')];
+const cameraButton = makeButton('windows-camera','Cámara de Windows','camera','open');
+const sleepButton = makeButton('system-sleep','Suspender PC','pause');
+let pendingRange = '';
+
+function profileButton(key, fallback, id) {
+  return ((snapshot && snapshot[key]) || fallback).find(button => button.id === id) ||
+    { ...fallback.find(button => button.id === id), configured: false };
+}
+
+function paintIcon(button, glyph) {
+  if (button.dataset.icon === glyph) return;
+  button.dataset.icon = glyph;
+  button.innerHTML = icon(glyph);
+}
+
+function renderLevel(key, value, muted = false) {
+  const input = $(key + '-slider');
+  input.disabled = busy || value == null;
+  if (input.dataset.editing === 'true') return;
+  input.value = value == null ? 0 : value;
+  input.style.setProperty('--fill', input.value + '%');
+  setText(key + '-value', value == null ? '—' : muted ? value + '% · Silenciado' : value + '%');
+}
+
+function bindRange(id, buttonId, key) {
+  const input = $(id);
+  input.addEventListener('input', () => {
+    input.dataset.editing = 'true';
+    if (key) setText(key + '-value', input.value + '%');
+    input.style.setProperty('--fill', (100 * Number(input.value) / Number(input.max)) + '%');
+  });
+  input.addEventListener('change', async () => {
+    delete input.dataset.editing;
+    pendingRange = key ? key + '-level' : '';
+    try { await run(makeButton(buttonId, '', ''), false, Number(input.value)); }
+    finally { pendingRange = ''; render(); }
+  });
+  input.addEventListener('pointercancel', () => { delete input.dataset.editing; render(); });
+  input.addEventListener('blur', () => { delete input.dataset.editing; render(); });
+}
+bindRange('volume-slider','system-volume','volume');
+bindRange('mic-gain-slider','system-mic','mic-gain');
+bindRange('spotify-volume-slider','spotify-volume','spotify-volume');
+bindRange('spotify-progress','spotify-seek',null);
+
 const demoTracks = [['Cristal azul','Nébula',204],['Luz de marea','Bruma',191],['Horizonte líquido','Nébula',228]];
 let demoTrack = 0;
 let snapshot = demo ? {
-  system: { cpu: 32, ram: 58, disk: 17, volume: 64, muted: false },
+  system: { cpu: 32, ram: 58, disk: 17, volume: 64, muted: false, micGain: 60, gpu: 12, canSleep: true },
   obs: { connected: true, scene: 'Principal', recording: false, micMuted: false },
   discord: { status: 'idle', muted: false, deafened: false, camera: false },
   spotify: { status: 'playing', title: demoTracks[0][0], artist: demoTracks[0][1], position: 62,
-    duration: demoTracks[0][2], canToggle: true, canPrevious: true, canNext: true },
+    duration: demoTracks[0][2], canToggle: true, canPrevious: true, canNext: true, canSeek: true, shuffle: false, repeat: "none", volume: 70 },
   desktop, obsButtons, discordButtons, spotifyButtons
 } : null;
 let link = demo ? 'usb' : 'offline';
@@ -185,7 +245,7 @@ let coverCache = { id: null, data: null, attempts: 0 };
 let tileSignature = '';
 let actionPage = 0;
 let pageCount = 1;
-let reactionTimer, messageTimer, reactionLabel;
+let reactionTimer, messageTimer, reactionLabel, noticeTimer;
 const callbacks = new Map();
 const tracing = !demo && window.PhoneBoxBridge && PhoneBoxBridge.isTracing && PhoneBoxBridge.isTracing();
 let touchedAt = 0;
@@ -221,6 +281,7 @@ function setLink(next) {
   link = next;
   reactionLabel = null;
   $('mascot-panel').dataset.reaction = 'false';
+  if (next === 'offline' && $('sleep-dialog').open) $('sleep-dialog').close();
   if (next === 'offline' && $('stop-dialog').open) $('stop-dialog').close();
   if (next === 'offline' && $('hangup-dialog').open) $('hangup-dialog').close();
   render();
@@ -231,6 +292,7 @@ function setMeter(key, value, label = null) {
   const text = value == null ? '—' : (label || (value + '%'));
   if (output.textContent !== text) output.textContent = text;
   const track = $(key + '-track');
+  track.classList.toggle('measured', value != null);
   const fill = (value == null ? 0 : value) + '%';
   if (track.style.getPropertyValue('--fill') !== fill) track.style.setProperty('--fill', fill);
 }
@@ -261,6 +323,13 @@ function spotifyStatus() {
 function canUse(button, ignoreBusy = false) {
   if (link === 'offline' || (busy && !ignoreBusy) || !snapshot || button.configured === false) return false;
   if (['up','down','mute'].includes(button.action)) return snapshot.system.volume != null;
+  if (button.action === 'system-volume') return snapshot.system.volume != null;
+  if (button.action === 'system-mic') return snapshot.system.micGain != null;
+  if (button.action === 'system-sleep') return snapshot.system.canSleep === true;
+  if (button.action === 'spotify-seek') return spotifyStatus().canSeek;
+  if (button.action === 'spotify-volume') return spotifyStatus().volume != null;
+  if (button.action === 'spotify-shuffle') return spotifyStatus().shuffle != null;
+  if (button.action === 'spotify-repeat') return spotifyStatus().repeat != null;
   if (button.action === 'mic') return snapshot.obs.connected && snapshot.obs.micMuted != null;
   if (['scene','record'].includes(button.action)) return snapshot.obs.connected;
   if (['discord-mute','discord-deafen','discord-camera'].includes(button.action)) return discordStatus() !== 'closed';
@@ -279,23 +348,32 @@ function render() {
   const obsAvailable = online && obs.connected;
   $('phonebox').dataset.link = link;
   $('phonebox').dataset.motion = prefs.motion ? 'on' : 'off';
-  $('actions-title').textContent = names[prefs.profile];
-  $('link-state').textContent = linkNames[link];
+  setText('actions-title', ['desktop','spotify'].includes(prefs.profile) ? 'Acciones' : names[prefs.profile]);
+  setText('link-state', demo ? 'Datos simulados' : linkNames[link]);
   for (const key of Object.keys(names)) $(key + '-tab').setAttribute('aria-pressed', String(prefs.profile === key));
 
   $('metrics').dataset.stale = String(!online);
-  $('metric-note').textContent = online ? 'Disco · actividad total' : snapshot ? 'Datos desactualizados' : 'Esperando datos de Windows';
-  for (const key of ['cpu','ram','disk']) setMeter(key, system[key]);
-  setMeter('volume', system.volume, system.muted ? `${system.volume}% · Silenciado` : null);
-  const muteIcon = system.muted ? 'muted' : 'speaker';
-  if ($('volume-mute').dataset.icon !== muteIcon) {
-    $('volume-mute').dataset.icon = muteIcon;
-    $('volume-mute').innerHTML = icon(muteIcon);
-  }
-  $('volume-mute').setAttribute('aria-pressed', String(Boolean(system.muted)));
-  $('volume-mute').setAttribute('aria-label', system.muted ? 'Restaurar salida' : 'Silenciar salida');
-  for (const key of ['down','mute','up']) $('volume-' + key).disabled = !canUse({ action: key });
+  const spotifyProfile = prefs.profile === 'spotify';
+  $('telemetry').hidden = spotifyProfile;
+  $('spotify-music').hidden = !spotifyProfile;
+  $('metrics').dataset.profile = prefs.profile;
+  $('metrics').setAttribute('aria-labelledby', spotifyProfile ? 'music-title' : 'metrics-title');
+  $('phonebox').dataset.profile = prefs.profile;
+  for (const key of ['cpu','ram','disk','gpu']) setMeter(key, online ? system[key] : null);
+  $('gpu-metric').hidden = !online || system.gpu == null;
+  $('metric-note').hidden = !online || system.ramTotalGiB == null;
+  setText('metric-note', online && system.ramTotalGiB != null ? `RAM · ${system.ramUsedGiB} / ${system.ramTotalGiB} GiB` : '');
+  renderLevel('volume', online ? system.volume : null, system.muted);
+  renderLevel('mic-gain', online ? system.micGain : null);
+  const musicControls = spotifyStatus();
+  const playing = musicControls.status === 'playing';
+  paintIcon($('media-toggle'), playing ? 'pause' : 'play');
+  $('media-toggle').setAttribute('aria-label', playing ? 'Pausar Spotify' : 'Reproducir Spotify');
+  for (const action of ['previous','toggle','next'])
+    $('media-' + action).disabled = !canUse(profileButton('spotifyButtons', spotifyButtons, 'spotify-' + action));
 
+  $('mascot-panel').hidden = !prefs.mascot;
+  $('phonebox').dataset.mascot = String(prefs.mascot);
   $('nozomi').hidden = !prefs.mascot;
   $('mascot-info').hidden = !prefs.mascot;
   document.querySelector('.mascot-label').hidden = !prefs.mascot;
@@ -327,10 +405,21 @@ function render() {
   if (discordActive && demo && status === 'incoming')
     buttons = [makeButton('discord-answer','Aceptar','check'), makeButton('discord-decline','Rechazar','close'), ...buttons];
   const discord = snapshot && snapshot.discord || {};
-  const views = buttons.map(button => ({
+  if (prefs.profile === 'spotify') buttons = buttons.concat(spotifyOptions.map(option => ({
+    ...option, reason: canUse(option, true) ? null : 'No disponible en la sesión actual',
+    detail: option.id === 'spotify-repeat' ? ({ none: 'Desactivado', list: 'Lista', track: 'Pista' }[music.repeat] || null) : null
+  })));
+  const desktopExtras = prefs.profile === 'desktop' ? [
+    ...['discord-open','discord-mute'].map(id => profileButton('discordButtons', discordButtons, id)),
+    profileButton('obsButtons', obsButtons, 'record'),
+    profileButton('spotifyButtons', spotifyButtons, 'spotify-open'),
+    cameraButton, ...(system.canSleep ? [sleepButton] : [])
+  ] : [];
+  const views = buttons.concat(desktopExtras).map(button => ({
     ...button,
     enabled: Boolean(canUse(button, true)),
-    selected: online && (button.action === 'mute' && system.muted || obsAvailable &&
+    selected: online && (button.action === 'spotify-shuffle' && music.shuffle === true ||
+      button.action === 'spotify-repeat' && music.repeat && music.repeat !== 'none' || button.action === 'mute' && system.muted || obsAvailable &&
       (button.action === 'scene' && obs.scene === button.detail || button.action === 'mic' && obs.micMuted) ||
       button.action === 'discord-mute' && discord.muted || button.action === 'discord-deafen' && discord.deafened ||
       button.action === 'discord-camera' && discord.camera || button.action === 'spotify-toggle' && music.status === 'playing'),
@@ -338,7 +427,7 @@ function render() {
     recording: Boolean(button.action === 'record' && obsAvailable && obs.recording)
   }));
   const groups = new Map();
-  for (const view of views) {
+  for (const view of views.slice(0, buttons.length)) {
     const group = actionGroup(view.action);
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group).push(view);
@@ -348,6 +437,7 @@ function render() {
   if (grouped.length === 2 && grouped.every(([, items]) => items.length <= 3)) pages.push(grouped);
   else for (const [group, items] of grouped)
     for (let index = 0; index < items.length; index += 6) pages.push([[group, items.slice(index, index + 6)]]);
+  if (desktopExtras.length) pages.push([['Accesos', views.slice(buttons.length)]]);
   pageCount = Math.max(1, pages.length);
   actionPage = Math.min(actionPage, pageCount - 1);
   $('pager').hidden = pageCount === 1;
@@ -368,12 +458,11 @@ function render() {
   for (const [group, items] of page) {
     const section = document.createElement('section');
     section.className = 'action-group';
-    const heading = document.createElement('h3');
-    heading.textContent = group === 'Volumen de Windows' ? 'Volumen' : group;
     const tiles = document.createElement('div');
     tiles.className = 'action-grid';
     tiles.append(...items.map(view => actionTile(view, status)));
-    section.append(heading, tiles);
+    section.setAttribute('aria-label', group);
+    section.append(tiles);
     grid.append(section);
   }
   scroll.scrollTop = offset;
@@ -390,7 +479,7 @@ function paintPending() {
     if (tile.disabled !== disabled) tile.disabled = disabled;
     tile.classList.toggle('pending', tile.dataset.id === pendingId);
   });
-  ['up','down','mute'].forEach(key => $('volume-' + key).classList.toggle('pending', pendingId === key));
+  document.querySelectorAll('.level').forEach(level => level.classList.toggle('pending', level.id === pendingRange));
 }
 
 function setText(id, value) {
@@ -406,17 +495,21 @@ function elapsed(seconds) {
 function renderSpotify(music) {
   $('spotify-card').hidden = prefs.profile !== 'spotify';
   if ($('spotify-card').hidden) return;
-  setText('spotify-title', music.title || '');
+  setText('spotify-title', music.title || '—');
   setText('spotify-artist', music.artist || '');
   setText('spotify-status', spotifyNames[music.status] || spotifyNames.unavailable);
   const hasProgress = Number.isFinite(music.position) && music.duration > 0;
   $('spotify-time').hidden = !hasProgress;
-  if (hasProgress) {
-    $('spotify-progress').style.setProperty('--fill', (100 * music.position / music.duration) + '%');
-    $('spotify-progress').setAttribute('aria-valuemax', String(music.duration));
-    $('spotify-progress').setAttribute('aria-valuenow', String(music.position));
+  const progress = $('spotify-progress');
+  progress.disabled = busy || !music.canSeek || !hasProgress;
+  if (hasProgress && progress.dataset.editing !== 'true') {
+    progress.max = music.duration;
+    progress.value = music.position;
+    progress.style.setProperty('--fill', (100 * music.position / music.duration) + '%');
     setText('spotify-clock', elapsed(music.position) + ' / ' + elapsed(music.duration));
   }
+  $('spotify-music').dataset.playing = String(music.status === 'playing');
+  renderLevel('spotify-volume', music.volume);
   const img = $('spotify-art');
   const picture = coverCache.id && music.coverId === coverCache.id && coverCache.data;
   img.hidden = !picture;
@@ -450,10 +543,12 @@ function actionTile(view, status) {
   tile.dataset.recording = String(view.recording);
   tile.dataset.available = String(view.enabled);
   tile.disabled = busy || !view.enabled;
-  tile.innerHTML = icon(view.recording && view.icon === 'record' ? 'stop'
-    : view.playing && view.icon === 'play' ? 'pause' : view.icon);
+  tile.innerHTML = '<i class="tile-icon">' + icon(view.recording && view.icon === 'record' ? 'stop'
+    : view.playing && view.icon === 'play' ? 'pause' : view.icon) + '</i>';
   const label = document.createElement('span');
-  label.textContent = view.name;
+  label.textContent = view.action === 'spotify-toggle' && view.name === 'Reproducir / Pausar'
+    ? (view.playing ? 'Pausar' : 'Reproducir') : view.name;
+  if (label.textContent !== view.name) tile.setAttribute('aria-label', label.textContent);
   tile.append(label);
   const reason = view.reason || (view.action === 'discord-leave' && status !== 'active' ? 'Sin llamada activa'
     : ['discord-mute','discord-deafen','discord-camera'].includes(view.action) && status === 'closed' ? 'Discord cerrado' : '');
@@ -461,6 +556,9 @@ function actionTile(view, status) {
     const detail = document.createElement('small');
     detail.textContent = view.action === 'record' ? (view.recording ? 'Detener' : 'Iniciar')
       : reason || (view.configured === false ? 'Configurar en Windows' : view.detail);
+    tile.dataset.detail = 'true';
+    tile.title = detail.textContent;
+    tile.setAttribute('aria-label', view.name + ' · ' + detail.textContent);
     tile.append(detail);
   }
   tile.addEventListener('click', () => run(view));
@@ -468,7 +566,11 @@ function actionTile(view, status) {
 }
 
 function feedback(message, confirmed = false) {
-  $('feedback').textContent = message;
+  const notice = $('feedback');
+  notice.textContent = message;
+  notice.hidden = !message;
+  clearTimeout(noticeTimer);
+  if (message && message !== 'Enviando…') noticeTimer = setTimeout(() => { notice.hidden = true; }, 2800);
   if (!confirmed) return;
   clearTimeout(reactionTimer);
   reactionLabel = demo ? 'Acción simulada' : 'Acción confirmada';
@@ -515,8 +617,14 @@ async function poll() {
   void loadCover();
 }
 
-function simulate(button, intent) {
+function simulate(button, intent, value) {
   const { system, obs, discord, spotify } = snapshot;
+  if (button.action === 'system-volume') system.volume = value;
+  if (button.action === 'system-mic') system.micGain = value;
+  if (button.action === 'spotify-volume') spotify.volume = value;
+  if (button.action === 'spotify-seek') spotify.position = value;
+  if (button.action === 'spotify-shuffle') spotify.shuffle = !spotify.shuffle;
+  if (button.action === 'spotify-repeat') spotify.repeat = { none: 'list', list: 'track', track: 'none' }[spotify.repeat];
   if (button.action === 'down') system.volume = Math.max(0, system.volume - 5);
   if (button.action === 'up') system.volume = Math.min(100, system.volume + 5);
   if (button.action === 'mute') system.muted = !system.muted;
@@ -540,9 +648,13 @@ function simulate(button, intent) {
 }
 
 let pendingStop;
-async function run(button, confirmed = false) {
+async function run(button, confirmed = false, value = null) {
   if (!canUse(button)) return;
   let intent = null;
+  if (button.action === 'system-sleep') {
+    if (!confirmed) { $('sleep-dialog').showModal(); return; }
+    intent = 'confirm';
+  }
   if (button.action === 'discord-leave' && !confirmed) {
     $('hangup-dialog').showModal();
     return;
@@ -560,11 +672,11 @@ async function run(button, confirmed = false) {
       return;
     }
   }
-  if (demo) { simulate(button, intent); return; }
+  if (demo) { simulate(button, intent, value); return; }
   const token = prefs.token;
   const version = generation;
   const payload = { session: snapshot.session, revision: snapshot.revision,
-    requestId: requestId(), buttonId: button.id, intent };
+    requestId: requestId(), buttonId: button.id, intent, value };
   const now = performance.now();
   const touch = tracing && now - touchedAt < 1000 ? touchedAt : now;
   let painted = null;
@@ -629,9 +741,10 @@ $('end-call').onclick = () => {
   const leave = buttons.find(button => button.action === 'discord-leave');
   if (leave) void run(leave, true);
 };
-$('volume-down').onclick = () => run(desktop[0]);
-$('volume-up').onclick = () => run(desktop[1]);
-$('volume-mute').onclick = () => run(desktop[2]);
+for (const action of ['previous','toggle','next'])
+  $('media-' + action).onclick = () => run(profileButton('spotifyButtons', spotifyButtons, 'spotify-' + action));
+$('cancel-sleep').onclick = () => $('sleep-dialog').close();
+$('confirm-sleep').onclick = () => { $('sleep-dialog').close(); void run(sleepButton, true); };
 $('nozomi').onclick = () => {
   const message = $('mascot-message');
   message.textContent = statusLine();

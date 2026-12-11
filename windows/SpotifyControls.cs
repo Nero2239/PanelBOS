@@ -8,7 +8,8 @@ using Playback = Windows.Media.Control.GlobalSystemMediaTransportControlsSession
 namespace PhoneBox;
 
 record SpotifyState(string Status, string? Title = null, string? Artist = null, int? Position = null,
-    int? Duration = null, bool CanToggle = false, bool CanPrevious = false, bool CanNext = false, string? CoverId = null);
+    int? Duration = null, bool CanToggle = false, bool CanPrevious = false, bool CanNext = false, string? CoverId = null,
+    bool CanSeek = false, bool? Shuffle = null, string? Repeat = null, int? Volume = null);
 record SpotifyCover(string Id, string Data);
 
 sealed class SpotifyControls
@@ -18,6 +19,7 @@ sealed class SpotifyControls
         "Spotify.exe", "Spotify", "com.squirrel.Spotify.Spotify", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"
     };
 
+    readonly SpotifyMixer mixer = new();
     MediaManager? manager;
     string? track;
     string? coverId;
@@ -63,7 +65,10 @@ sealed class SpotifyControls
                 _ => "no-track"
             }, title, artist, duration > 0 ? (int)Math.Clamp(current, 0, duration) : null,
                 duration > 0 ? (int)duration : null, CanToggle(playback),
-                controls.IsPreviousEnabled, controls.IsNextEnabled, coverId);
+                controls.IsPreviousEnabled, controls.IsNextEnabled, coverId, controls.IsPlaybackPositionEnabled && duration > 0,
+                controls.IsShuffleEnabled ? playback.IsShuffleActive : null,
+                controls.IsRepeatEnabled ? playback.AutoRepeatMode?.ToString().ToLowerInvariant() : null,
+                mixer.Read());
         }
         catch (Exception ex) when (MediaFailure(ex))
         {
@@ -72,8 +77,14 @@ sealed class SpotifyControls
         }
     }
 
-    public async Task<string> Perform(string action)
+    public async Task<string> Perform(string action, int? value)
     {
+        if (action == "spotify-volume")
+        {
+            mixer.Set(value!.Value);
+            return "Volumen de Spotify actualizado.";
+        }
+
         if (action == "spotify-open")
         {
             using var process = Process.Start(new ProcessStartInfo("spotify:") { UseShellExecute = true });
@@ -94,6 +105,17 @@ sealed class SpotifyControls
                 "spotify-toggle" when controls.IsPlayPauseToggleEnabled => session.TryTogglePlayPauseAsync(),
                 "spotify-previous" when controls.IsPreviousEnabled => session.TrySkipPreviousAsync(),
                 "spotify-next" when controls.IsNextEnabled => session.TrySkipNextAsync(),
+                "spotify-seek" when controls.IsPlaybackPositionEnabled && value is >= 0 =>
+                    Seek(session, value.Value),
+                "spotify-shuffle" when controls.IsShuffleEnabled && info.IsShuffleActive is { } shuffle =>
+                    session.TryChangeShuffleActiveAsync(!shuffle),
+                "spotify-repeat" when controls.IsRepeatEnabled && info.AutoRepeatMode is { } repeat =>
+                    session.TryChangeAutoRepeatModeAsync(repeat switch
+                    {
+                        Windows.Media.MediaPlaybackAutoRepeatMode.None => Windows.Media.MediaPlaybackAutoRepeatMode.List,
+                        Windows.Media.MediaPlaybackAutoRepeatMode.List => Windows.Media.MediaPlaybackAutoRepeatMode.Track,
+                        _ => Windows.Media.MediaPlaybackAutoRepeatMode.None
+                    }),
                 _ => null
             };
             if (operation is null || !await operation.AsTask(deadline.Token))
@@ -105,6 +127,16 @@ sealed class SpotifyControls
             manager = null;
             throw new IOException("Windows perdió la sesión de Spotify. Revisa la pista actual.", ex);
         }
+    }
+
+    static Windows.Foundation.IAsyncOperation<bool>? Seek(MediaSession session, int seconds)
+    {
+        var timeline = session.GetTimelineProperties();
+        var position = timeline.StartTime + TimeSpan.FromSeconds(seconds);
+        var boundsKnown = timeline.MaxSeekTime > timeline.MinSeekTime;
+        return position <= timeline.EndTime && (!boundsKnown ||
+            position >= timeline.MinSeekTime && position <= timeline.MaxSeekTime)
+            ? session.TryChangePlaybackPositionAsync(position.Ticks) : null;
     }
 
     async Task<MediaSession?> Find(CancellationToken ct)
