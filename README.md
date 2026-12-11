@@ -1,4 +1,4 @@
-# Stream Deck 0.2.3
+# Stream Deck 0.2.4
 
 Panel táctil horizontal para controlar una PC con Windows desde Android. Nozomi ocupa la cápsula de la izquierda. El centro reúne CPU, RAM, actividad de disco y el volumen de Windows. A la derecha, **Escritorio**, **OBS**, **Discord** y **Spotify** muestran hasta seis acciones por página en dos columnas. El único enlace del teléfono a la PC es el cable USB. La configuración se guarda en el editor nativo de Windows. Si un perfil tiene más botones de los que caben, el panel los reparte en páginas.
 
@@ -124,6 +124,12 @@ python .\tests\smoke.py .\dist\windows\PhoneBox.exe
 
 La prueba modifica temporalmente el volumen, lo restaura, reproduce un WAV breve y solicita abrir `whoami.exe`. Guarda configuraciones de prueba independientes en `dist\smoke-*`. Comprueba autenticación, métricas, audio, migración de perfiles, acciones OBS simuladas, límites de Discord, deduplicación y persistencia al reiniciar.
 
+### Estado de 0.2.4 · Fase A de WhatsApp
+
+- **Moto Z2.** Se instaló el APK con firma verificada sobre la app existente. Se revisó el diseño en Chromium 74 a 740 × 360 y 568 × 320 y se restauró la resolución original del teléfono al terminar.
+- **Windows.** Se compiló el editor WinForms. En Chrome, un puente aislado comprobó que caben cuatro chats en la lista a ambos tamaños, los controles de 36 px, el compositor, la búsqueda, las iniciales sin símbolos, las seis respuestas en dos filas y el flujo de Deshacer.
+- **Prueba real pendiente.** Se revisó la vista en el Moto Z2. Queda por comprobar con avisos reales que cuatro conversaciones llenen la lista y que el compositor envíe una respuesta a partir de una notificación con la acción Responder. Los chats se obtienen de notificaciones. La lista completa, los grupos y Archivados se consultan en la app oficial.
+
 ### Estado de 0.2.3
 
 - **Android.** El APK firmado se instaló sobre la app existente del Moto Z2. Se comprobó el diseño de WhatsApp y la escritura con el teclado real a 568 × 320 en Chromium 74. Un video del teléfono confirmó el parpadeo alineado y la reacción de Nozomi al toque. El ajuste de encuadre solo cambia la ventana del SVG y conserva las coordenadas de los párpados. La resolución original se restauró al terminar.
@@ -248,22 +254,22 @@ Referencias: [diseño](docs/design/whatsapp.png) y [componente](docs/design/What
 
 **Implementado en Android.** WhatsApp se abre desde una ficha en la cuadrícula de **acciones** del Escritorio, en la primera página. **No lleva pestaña en la barra superior** ni barra inferior. La ficha muestra cuántos mensajes nuevos hay y la vista tiene un botón **Volver**. La ficha y la vista viven en Android y funcionan sin la PC conectada.
 
-**Composición.** Cápsula de Nozomi a la izquierda, lista de chats al centro y conversación a la derecha, con el encabezado actual de Stream Deck.
+**Composición.** Cápsula de Nozomi a la izquierda, panel de vidrio aguamarina de chats al centro y panel de conversación a la derecha, con el encabezado actual de Stream Deck. Volver y Mensaje nuevo están en el encabezado de la lista. El avatar y el nombre identifican el chat abierto.
 
 | Elemento del diseño | En la app |
 | --- | --- |
 | Chats, nombres, horas y mensajes | Notificaciones de WhatsApp recibidas. Los del boceto y del `.jsx` son de ejemplo. |
 | Buscar | Filtra solo los chats recibidos. |
-| Fotos | Icono de la notificación; si no hay, iniciales. |
+| Fotos | Icono de la notificación. Si falta, se muestran iniciales sin símbolos. |
 | Número verde | Mensajes recibidos que no se han abierto en el panel. |
 | Burbujas propias | Solo las respuestas enviadas desde el panel. |
 | «Online» y botones de llamada | Sin fuente: ocultar. |
 | Respuestas rápidas | Las seis del diseño como valores iniciales, editables en Ajustes. Un toque envía al chat abierto, con 3 segundos para **Deshacer**. |
-| Campo y **Send** | `RemoteInput` de la notificación. Si ya no permite responder, ofrecer **Abrir en WhatsApp**. |
+| Campo y **Send** | Abren el compositor de pantalla completa si la notificación ofrece `RemoteInput`. En caso contrario, la vista explica el motivo y permite abrir WhatsApp oficial. |
 | Micrófono, adjuntar y emoji | Ocultar. Los emojis salen del teclado. |
 | Mensaje nuevo (no está en el diseño) | Botón en la lista de chats, con el enlace `wa.me` del punto 2. |
 
-El compositor deja el campo y la acción principal arriba cuando aparece el teclado horizontal. Mantener botones de al menos 48 px; si no caben, la lista se desplaza y las respuestas rápidas pasan a una fila deslizable.
+El compositor deja el campo y la acción principal arriba cuando aparece el teclado horizontal. La lista muestra al menos cuatro chats y puede desplazarse. Las seis respuestas rápidas forman dos filas de tres sin desplazamiento. En esta vista los botones compactos y las fichas pueden medir 36 px.
 
 ## Código
 

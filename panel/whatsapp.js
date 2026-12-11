@@ -4,7 +4,7 @@ if (window.PhoneBoxWhatsApp) {
   const waBridge = window.PhoneBoxWhatsApp;
   const waShell = document.getElementById('phonebox');
   const waDefaults = ['👍 De acuerdo','🚀 Revisando','⏳ En un momento','❌ Ocupado','🔥 ¡Listo!','📞 En llamada'];
-  const waLimit = 'Solo aparecen mensajes recibidos como notificación mientras Stream Deck está abierto. Los chats silenciados o abiertos pueden no aparecer.';
+  const waLimit = 'Solo chats con notificaciones. Grupos, Archivados y lista completa en WhatsApp oficial.';
   const waSettingsKey = 'phonebox-whatsapp-preferences';
   let waPrefs = {};
   try { waPrefs = JSON.parse(localStorage.getItem(waSettingsKey) || '{}') || {}; } catch {}
@@ -23,32 +23,36 @@ if (window.PhoneBoxWhatsApp) {
   };
 
   waShell.querySelector('.grid').insertAdjacentHTML('beforeend', '\
-    <div class="glass wa-toolbar" id="wa-toolbar" hidden>\
-      <button type="button" id="wa-back" class="wa-icon" aria-label="Volver al Escritorio"></button>\
-      <h2>WhatsApp</h2>\
-      <button type="button" id="wa-config" class="wa-icon" aria-label="Configuración de WhatsApp"></button>\
-    </div>\
     <section class="glass wa-chats" id="wa-chats" hidden aria-labelledby="wa-list-title">\
-      <h2 id="wa-list-title">Chats recientes</h2>\
+      <header class="wa-panel-head wa-list-head">\
+        <button type="button" id="wa-back" class="wa-icon" aria-label="Volver al Escritorio" title="Volver"></button>\
+        <h2 id="wa-list-title">Chats recientes</h2>\
+        <button type="button" id="wa-new" class="wa-icon" aria-label="Mensaje nuevo" title="Mensaje nuevo"></button>\
+      </header>\
       <label class="sr-only" for="wa-search">Buscar chats</label>\
-      <input type="search" id="wa-search" placeholder="Buscar chats" autocomplete="off">\
-      <div class="wa-list" id="wa-list" aria-label="Chats recibidos"></div>\
-      <p class="wa-hint" id="wa-setup"></p>\
-      <button type="button" class="soft" id="wa-access" hidden>Dar acceso a notificaciones</button>\
-      <div class="wa-list-actions"><button type="button" class="soft primary" id="wa-new">Mensaje nuevo</button>\
-        <button type="button" class="soft" id="wa-archives" aria-describedby="wa-archives-help">Abrir WhatsApp</button></div>\
-      <p class="wa-hint wa-archives-help" id="wa-archives-help">Consulta Archivados en WhatsApp.</p>\
+      <input type="search" id="wa-search" placeholder="Buscar chats…" autocomplete="off">\
+      <div class="wa-list" id="wa-list" aria-label="Chats recibidos">\
+        <p class="wa-hint" id="wa-setup"></p>\
+        <button type="button" class="soft" id="wa-access" hidden>Dar acceso a notificaciones</button>\
+      </div>\
     </section>\
     <section class="glass wa-thread" id="wa-thread" hidden aria-labelledby="wa-thread-title">\
-      <div class="wa-heading"><h2 id="wa-thread-title">Conversación</h2></div>\
-      <p class="wa-hint" id="wa-limit"></p>\
-      <div class="wa-messages" id="wa-messages" role="log" aria-label="Mensajes recibidos"></div>\
+      <header class="wa-panel-head wa-thread-head">\
+        <span id="wa-thread-avatar" hidden></span>\
+        <div class="wa-thread-identity"><h2 id="wa-thread-title">Conversación</h2><strong id="wa-chat-name" hidden></strong></div>\
+        <button type="button" id="wa-archives" class="wa-icon" aria-label="Abrir WhatsApp" aria-describedby="wa-archives-help" title="Abrir WhatsApp"></button>\
+        <button type="button" id="wa-config" class="wa-icon" aria-label="Configuración de WhatsApp" title="Configuración"></button>\
+      </header>\
+      <div class="wa-messages" id="wa-messages" role="log" aria-label="Mensajes recibidos">\
+        <p class="wa-hint wa-source" id="wa-archives-help"></p>\
+        <p class="wa-hint" id="wa-limit" hidden></p>\
+      </div>\
       <div class="wa-quick" id="wa-quick" role="group" aria-label="Respuestas rápidas" hidden></div>\
       <div class="wa-undo" id="wa-undo" hidden><span id="wa-undo-status" role="status">Se enviará en 3 s</span>\
         <button type="button" class="soft" id="wa-cancel">Deshacer</button></div>\
       <div class="wa-composer">\
-        <button type="button" class="soft primary" id="wa-write" hidden>Escribir respuesta</button>\
-        <button type="button" class="soft" id="wa-open" hidden>Abrir en WhatsApp</button>\
+        <button type="button" id="wa-write">Escribe un mensaje rápido…</button>\
+        <button type="button" id="wa-compose-send">Send</button>\
       </div>\
       <p class="wa-hint" id="wa-result" role="status" hidden></p>\
     </section>');
@@ -87,6 +91,9 @@ if (window.PhoneBoxWhatsApp) {
 
   function fillIcon(id, glyph) { wa(id).innerHTML = icon(glyph); }
   fillIcon('wa-back', 'back');
+  fillIcon('wa-new', 'plus');
+  fillIcon('wa-archives', 'whatsapp');
+  wa('wa-archives-help').textContent = waLimit;
   fillIcon('wa-config', 'settings');
   fillIcon('wa-close-compose', 'close');
   fillIcon('wa-close-settings', 'close');
@@ -126,7 +133,7 @@ if (window.PhoneBoxWhatsApp) {
   function showWhatsApp() {
     visible = true;
     waShell.dataset.whatsapp = 'open';
-    wa('wa-toolbar').hidden = wa('wa-chats').hidden = wa('wa-thread').hidden = false;
+    wa('wa-chats').hidden = wa('wa-thread').hidden = false;
     wa('metrics').hidden = waShell.querySelector('.actions').hidden = true;
     renderWhatsApp();
     refreshNative();
@@ -139,9 +146,12 @@ if (window.PhoneBoxWhatsApp) {
     if (wa('wa-compose').open) wa('wa-compose').close();
     visible = false;
     delete waShell.dataset.whatsapp;
-    wa('wa-toolbar').hidden = wa('wa-chats').hidden = wa('wa-thread').hidden = true;
+    wa('wa-chats').hidden = wa('wa-thread').hidden = true;
     wa('metrics').hidden = waShell.querySelector('.actions').hidden = false;
-    wa('wa-list').textContent = wa('wa-messages').textContent = '';
+    wa('wa-list').querySelectorAll('.wa-chat,.wa-no-results').forEach(item => item.remove());
+    wa('wa-messages').querySelectorAll('.wa-bubble').forEach(item => item.remove());
+    wa('wa-thread-avatar').textContent = '';
+    wa('wa-chat-name').textContent = '';
     wa('wa-search').value = '';
     wa('wa-thread-title').textContent = 'Conversación';
     waState.chats = [];
@@ -192,7 +202,8 @@ if (window.PhoneBoxWhatsApp) {
   }
 
   function avatar(chat) {
-    const initials = chat.name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase();
+    const words = chat.name.match(/\p{L}[\p{L}\p{M}]*/gu) || [];
+    const initials = words.slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase();
     const box = element('span', initials, 'wa-avatar');
     if (!hidePreviews && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(chat.avatar)) {
       const picture = element('img');
@@ -207,7 +218,7 @@ if (window.PhoneBoxWhatsApp) {
     const search = wa('wa-search').value.trim().toLocaleLowerCase();
     const list = wa('wa-list');
     const scroll = list.scrollTop;
-    list.textContent = '';
+    list.querySelectorAll('.wa-chat,.wa-no-results').forEach(item => item.remove());
     for (const chat of waState.chats) {
       const preview = chat.preview || "";
       if (search && !chat.name.toLocaleLowerCase().includes(search) &&
@@ -232,8 +243,8 @@ if (window.PhoneBoxWhatsApp) {
       };
       list.append(button);
     }
-    if (!list.childElementCount && waState.chats.length)
-      list.append(element('p', 'Sin chats que coincidan.', 'wa-hint'));
+    if (!list.querySelector('.wa-chat') && waState.chats.length)
+      list.append(element('p', 'Sin chats que coincidan.', 'wa-hint wa-no-results'));
     list.scrollTop = scroll;
   }
 
@@ -250,21 +261,26 @@ if (window.PhoneBoxWhatsApp) {
     wa('wa-new').disabled = !waState.installed || awaiting || Boolean(pending);
     wa('wa-archives').disabled = !waState.installed;
     wa('wa-search').disabled = waState.chats.length === 0;
-    wa('wa-thread-title').textContent = chat ? chat.name : 'Conversación';
-    wa('wa-thread-title').title = chat ? chat.name : '';
-    wa('wa-limit').textContent = chat
-      ? (chat.replyHint || 'Mensajes de notificaciones. Sin historial.')
-      : waLimit;
-    wa('wa-write').hidden = !chat || !chat.canReply;
-    wa('wa-write').disabled = awaiting || Boolean(pending);
-    wa('wa-open').hidden = !chat || chat.canReply;
-    wa('wa-open').disabled = awaiting;
+    const name = wa('wa-chat-name');
+    name.textContent = chat ? chat.name : '';
+    name.title = name.textContent;
+    name.hidden = !chat;
+    const portrait = wa('wa-thread-avatar');
+    portrait.textContent = '';
+    portrait.hidden = !chat;
+    if (chat) portrait.append(avatar(chat));
+    const limitation = wa('wa-limit');
+    limitation.textContent = chat && chat.replyHint ? chat.replyHint : '';
+    limitation.hidden = !limitation.textContent;
+    const canReply = Boolean(chat && chat.canReply && !awaiting && !pending);
+    wa('wa-write').disabled = !canReply;
+    wa('wa-compose-send').disabled = !canReply;
     renderChats();
 
     const thread = wa('wa-messages');
     const nearEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 26;
     const offset = thread.scrollTop;
-    thread.textContent = '';
+    thread.querySelectorAll('.wa-bubble').forEach(item => item.remove());
     if (chat) for (const message of chat.messages) {
       const bubble = element('article', '', message.own ? 'wa-bubble own' : 'wa-bubble');
       if (!hidePreviews && message.sender && message.sender !== chat.name)
@@ -275,20 +291,19 @@ if (window.PhoneBoxWhatsApp) {
     thread.scrollTop = scrollToEnd || nearEnd ? thread.scrollHeight : offset;
 
     const quick = wa('wa-quick');
-    quick.hidden = !chat || !chat.canReply || Boolean(pending) || (hidePreviews && !presets.some(Boolean));
+    quick.hidden = Boolean(pending) || !presets.some(Boolean);
     if (!quick.hidden) {
-      const offsetX = quick.scrollLeft;
       quick.textContent = '';
       for (const preset of presets) {
         if (!preset) continue;
         const button = element('button', preset, 'soft');
         button.type = 'button';
-        button.disabled = awaiting;
-        button.onclick = () => queueReply(chat.id, preset);
+        button.disabled = !canReply;
+        button.title = preset;
+        button.onclick = () => { if (canReply) queueReply(chat.id, preset); };
         quick.append(button);
       }
       quick.hidden = !quick.childElementCount;
-      quick.scrollLeft = offsetX;
     }
     wa('wa-undo').hidden = !pending;
   }
@@ -400,9 +415,9 @@ if (window.PhoneBoxWhatsApp) {
   wa('wa-close-compose').onclick = () => wa('wa-compose').close();
   wa('wa-close-settings').onclick = () => wa('wa-settings').close();
   wa('wa-access').onclick = () => waBridge.allowNotifications();
-  wa('wa-write').onclick = () => { if (active() && active().canReply) openCompose('reply'); };
+  wa('wa-compose-send').onclick = wa('wa-write').onclick = () => { if (active() && active().canReply) openCompose('reply'); };
   wa('wa-new').onclick = () => openCompose('new');
-  wa('wa-open').onclick = wa('wa-compose-open').onclick = () => {
+  wa('wa-compose-open').onclick = () => {
     if (selected) waBridge.openWhatsApp(selected);
   };
   wa('wa-private').onchange = event => {
