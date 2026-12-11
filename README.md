@@ -229,7 +229,26 @@ Sin RPC autorizado, mostrar los controles actuales por atajo, sin participantes 
 
 #### WhatsApp
 
-Seguir el punto 2 y el boceto. Las respuestas rápidas las define la persona en Ajustes; no vienen precargadas. Para escribir, usar una vista a pantalla completa con el campo arriba: el teclado horizontal tapa la mitad inferior.
+Referencias: [diseño](docs/design/whatsapp.png) y [componente](docs/design/WhatsAppControlView.jsx) (boceto en React; no usar React). Seguir también el punto 2.
+
+**Acceso.** WhatsApp se abre desde una ficha en la cuadrícula de **acciones** del Escritorio, en la primera página. **No lleva pestaña en la barra superior** ni barra inferior. La ficha muestra cuántos mensajes nuevos hay y la vista tiene un botón **Volver**. La ficha y la vista viven en Android y funcionan sin la PC conectada.
+
+**Composición.** Cápsula de Nozomi a la izquierda, lista de chats al centro y conversación a la derecha, con el encabezado actual de PhoneBox.
+
+| Elemento del diseño | En la app |
+| --- | --- |
+| Chats, nombres, horas y mensajes | Notificaciones de WhatsApp recibidas. Los del boceto y del `.jsx` son de ejemplo. |
+| Buscar | Filtra solo los chats recibidos. |
+| Fotos | Icono de la notificación; si no hay, iniciales. |
+| Número verde | Mensajes recibidos que no se han abierto en el panel. |
+| Burbujas propias | Solo las respuestas enviadas desde el panel. |
+| «Online» y botones de llamada | Sin fuente: ocultar. |
+| Respuestas rápidas | Las seis del diseño como valores iniciales, editables en Ajustes. Un toque envía al chat abierto, con 3 segundos para **Deshacer**. |
+| Campo y **Send** | `RemoteInput` de la notificación. Si ya no permite responder, ofrecer **Abrir en WhatsApp**. |
+| Micrófono, adjuntar y emoji | Ocultar. Los emojis salen del teclado. |
+| Mensaje nuevo (no está en el diseño) | Botón en la lista de chats, con el enlace `wa.me` del punto 2. |
+
+Para escribir, usar una vista a pantalla completa con el campo arriba: el teclado horizontal tapa la mitad inferior. Mantener botones de al menos 48 px; si no caben, la lista se desplaza y las respuestas rápidas pasan a una fila deslizable.
 
 ## Código
 
