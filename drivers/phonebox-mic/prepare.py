@@ -46,6 +46,21 @@ def main():
                           "PhoneBoxReadPcm(m_pDmaBuffer + bufferOffset, runWrite);")
     files["EndpointsCommon/minwavertstream.cpp"] = stream
 
+    # The main project and its library omit Bluetooth and USB sideband.
+    # Upstream also references sideband in these eight controls without a guard.
+    engine_path = "EndpointsCommon/MiniportAudioEngineNode.cpp"
+    engine = source(root, engine_path)
+    engine, count = re.subn(
+        r"(^    if \(IsSidebandDevice\(\).*?^    })(\n    else)?",
+        lambda match: "#if defined(SYSVAD_BTH_BYPASS) || defined(SYSVAD_USB_SIDEBAND)\n"
+                      + match[0] + "\n#endif",
+        engine, flags=re.MULTILINE | re.DOTALL,
+    )
+    if count != 8:
+        raise ValueError("Deben existir ocho controles de audio sideband en SysVAD.")
+    files[engine_path] = engine
+
+
     pairs = source(root, tablet + "minipairs.h")
     pairs = replace_once(pairs, "#define g_cRenderEndpoints  (SIZEOF_ARRAY(g_RenderEndpoints))",
                          "static const ULONG g_cRenderEndpoints = 0;")
@@ -108,7 +123,22 @@ PCFILTER_DESCRIPTOR MicInWaveMiniportFilterDescriptor""",
     project = replace_once(project, '    <ClCompile Include="..\\adapter.cpp" />',
                            '    <ClCompile Include="..\\adapter.cpp" />\n    <ClCompile Include="..\\PhoneBoxPcmInput.cpp" />')
     project = replace_once(project, '<Inf Exclude="@(Inx)" Include="*.inx" />', '<Inf Include="PhoneBoxMic.inx" />')
+    # Build EndpointsCommon when MSBuild is invoked on this project directly.
+    project = project.replace(r";.\..\EndpointsCommon\$(IntDir)\EndpointsCommon.lib", "")
+    project = replace_once(
+        project,
+        '<Inf Include="PhoneBoxMic.inx" />',
+        r"""<ProjectReference Include="..\EndpointsCommon\EndpointsCommon.vcxproj">
+      <Project>{33E61864-6F2C-4F9F-BE70-8F8985A4F283}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+    <Inf Include="PhoneBoxMic.inx" />""",
+    )
     files[tablet + "TabletAudioSample.vcxproj"] = project
+
+    common_project = "EndpointsCommon/EndpointsCommon.vcxproj"
+    common = source(root, common_project)
+    files[common_project] = common.replace(";SYSVAD_BTH_BYPASS;SYSVAD_USB_SIDEBAND", "")
 
     sources = {"PhoneBoxPcmInput.h": "PcmInput.h", "PhoneBoxPcmInput.cpp": "PcmInput.cpp",
                tablet + "PhoneBoxMic.inx": "PhoneBoxMic.inx"}

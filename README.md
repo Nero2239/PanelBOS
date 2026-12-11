@@ -137,7 +137,7 @@ El flujo usa PCM mono de 16 bits y 16 kHz, en tramas de 20 ms, por un socket aut
 
 ### B2 · Micrófono PhoneBox para llamadas
 
-El puente del EXE y la adaptación de SysVAD están en el repositorio. Consulta la [compilación, firma, instalación y desinstalación](drivers/phonebox-mic/README.md). Windows debe cargar el controlador para que Discord pueda elegir **Micrófono PhoneBox** como entrada. MSBuild devolvió **MSB8020** porque falta el conjunto **WindowsKernelModeDriver10.0**. Queda por compilar y firmar el paquete con el WDK y comprobar voz y silencio en Discord. Las protecciones de Windows siguen activas y no se instaló ningún controlador. El EXE con el puente de B2 compiló y pasó tests/smoke.py. El APK es el mismo de B1.
+El controlador propio **Micrófono PhoneBox** ya compila para Windows 11 x64. InfVerif e Inf2Cat validaron el INF y generaron el catálogo. El EXE con el puente de B2 pasó tests/smoke.py y el APK es el mismo de B1. Falta la firma de Microsoft para instalar el dispositivo y probar una llamada en Discord por USB, con el Wi-Fi del Moto Z2 apagado y sin guardar audio. La firma requiere una cuenta de hardware de Partner Center con un certificado EV de firma de código. Consulta la [compilación, paquete, firma, instalación y prueba](drivers/phonebox-mic/README.md).
 
 ### Estado de 0.2.4 · Fase A de WhatsApp
 

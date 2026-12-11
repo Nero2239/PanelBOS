@@ -1,7 +1,7 @@
 #pragma once
 
-extern const GUID PhoneBoxPcmInterface;
-extern const GUID PhoneBoxPcmPropertySet;
+inline constexpr GUID PhoneBoxPcmInterface = {0x19339879, 0x3928, 0x44dc, {0xa4, 0x28, 0x51, 0xf3, 0x52, 0x04, 0x3e, 0x20}};
+inline constexpr GUID PhoneBoxPcmPropertySet = {0x9eaedf97, 0xe843, 0x4040, {0xa1, 0x6a, 0x15, 0x85, 0xa2, 0xcd, 0x2c, 0x1d}};
 
 void PhoneBoxInitializePcm();
 void PhoneBoxReadPcm(_Out_writes_bytes_(length) void* destination, ULONG length);

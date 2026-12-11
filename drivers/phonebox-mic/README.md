@@ -14,7 +14,29 @@ python .\drivers\phonebox-mic\prepare.py .\dist\sysvad
 msbuild .\dist\sysvad\audio\sysvad\TabletAudioSample\TabletAudioSample.vcxproj /t:Build /p:Configuration=Release /p:Platform=x64 /p:SignMode=Off
 ```
 
-El paquete debe contener PhoneBoxMic.inf, PhoneBoxMic.sys y PhoneBoxMic.cat. Revisa el INF con InfVerif y verifica el catálogo y sus miembros con SignTool bajo la política de modo kernel. El resultado sin firma sirve para revisión y para preparar un envío de firma. Para instalar, Windows debe confiar en la firma del paquete. El INF identifica el dispositivo como ROOT\PHONEBOXMIC en Windows 11 x64.
+### Compilación directa verificada
+
+También se compiló x64 en este equipo con MSVC 14.44 de Visual Studio 2022 17.14.5 y los paquetes de Microsoft **Microsoft.Windows.WDK.x64**, **Microsoft.Windows.SDK.CPP** y **Microsoft.Windows.SDK.CPP.x64** en la versión **10.0.28000.3231**. Los tres paquetes se descargaron de NuGet y se verificaron con `dotnet nuget verify --all`. Se extrajeron en la carpeta local de compilación. Visual Studio 2026 Build Tools 18.8.3 no quedó instalado. La compilación directa invoca CL, LINK y StampInf sin depender de la integración de MSBuild con el IDE.
+
+Después de ejecutar `prepare.py`, asigna las raíces de los kits extraídos (subcarpeta `c` de cada paquete WDK y SDK.CPP) y la carpeta del compilador MSVC. Las carpetas de salida deben ser nuevas.
+
+```powershell
+.\drivers\phonebox-mic\build-direct.ps1 -SysvadDirectory .\dist\sysvad\audio\sysvad -WdkRoot $wdk -SdkRoot $sdk -MsvcRoot $msvc -OutputDirectory .\dist\phonebox-mic-x64
+.\drivers\phonebox-mic\package.ps1 -BuildDirectory .\dist\phonebox-mic-x64 -WdkRoot $wdk -OutputDirectory .\dist\phonebox-mic-cab
+```
+
+El script de paquete ejecuta InfVerif e Inf2Cat y genera `PhoneBoxMic-attestation-unsigned.cab`. El CAB contiene INF, SYS, PDB y CAT en el subdirectorio `PhoneBoxMic`. El INF identifica el dispositivo como `ROOT\PHONEBOXMIC` en Windows 11 x64.
+
+### Firma para probar con las protecciones activadas
+
+La firma por atestación requiere una organización inscrita en el Windows Hardware Developer Program mediante Partner Center y un certificado **EV de firma de código** asociado a ella. Usa ese certificado para firmar el CAB con SHA-256 y enviarlo desde el panel de hardware. Microsoft devuelve el paquete con su catálogo firmado. Comprueba el paquete devuelto con SignTool bajo la política de kernel, sin editar los archivos firmados:
+
+```powershell
+signtool verify /kp /v /c PhoneBoxMic.cat PhoneBoxMic.sys
+signtool verify /kp /v /c PhoneBoxMic.cat PhoneBoxMic.inf
+```
+
+[Requisitos de atestación y envío](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-attestation)
 
 ## Instalación y desinstalación
 
@@ -32,8 +54,8 @@ Para distribuir, valida el controlador con Driver Verifier en una máquina de de
 ## Prueba de aceptación pendiente
 
 1. Instala el paquete firmado. En **Configuración → Sistema → Sonido → Entrada**, comprueba que aparece **Micrófono PhoneBox** y que Windows conserva la entrada predeterminada anterior.
-2. En **Discord → Ajustes de usuario → Voz y vídeo**, selecciona **Micrófono PhoneBox**. Inicia la transmisión con el Wi-Fi del Moto Z2 apagado y comprueba que una frase se oye en la prueba de micrófono.
-3. Detén la transmisión y comprueba que Discord recibe silencio. Reiníciala manualmente y retira el cable. Comprueba silencio y que no se reanuda al reconectar.
+2. En **Discord → Ajustes de usuario → Voz y vídeo**, selecciona **Micrófono PhoneBox**. Inicia la transmisión por USB con el Wi-Fi del Moto Z2 apagado. Entra en una llamada de prueba y pide a la otra persona que confirme si oye tu voz. No grabes audio.
+3. En la misma llamada, retira el cable mientras hablas. Pide a la otra persona que confirme que la voz se cortó. Al reconectar, comprueba que la transmisión requiere pulsar Iniciar otra vez.
 4. Desinstala y comprueba que la entrada desaparece.
 
-La adaptación se aplicó al commit de Microsoft. MSBuild de Visual Studio 2022 devolvió **MSB8020** para **WindowsKernelModeDriver10.0**. Las versiones del SDK instaladas carecen de **km/ntddk.h**. Falta compilar con el WDK, firmar el catálogo y probar la entrada. Hasta entonces, el EXE permite comprobar el transporte de B1 con nivel y escucha directa.
+Se compiló y enlazó el controlador x64. InfVerif validó el INF e Inf2Cat generó el catálogo sin errores ni advertencias. SignTool confirmó que el paquete generado carece de firma. Los almacenes locales no tienen un certificado de firma de código y el usuario no tiene acceso a una cuenta de hardware de Partner Center ni al certificado EV. Secure Boot está activado. El instalador del dispositivo y la prueba en Discord quedan pendientes del paquete firmado por Microsoft.
