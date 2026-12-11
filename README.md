@@ -135,7 +135,7 @@ El flujo usa PCM mono de 16 bits y 16 kHz, en tramas de 20 ms, por un socket aut
 
 **Pruebas.** Android 9 y Chromium 74 en el Moto Z2 con Wi-Fi apagado. En una ejecución se recibieron 1 975 tramas (39,5 s de PCM), cero omitidas y cero pausas de 45 ms o más. En una comprobación posterior el panel mostró 3 ms desde que `AudioRecord` entregó una trama hasta que Android recibió la confirmación de Windows, de los cuales 2 ms correspondieron al envío y su confirmación. Esta lectura puntual excluye los 20 ms necesarios para llenar una trama y la latencia de reproducción o de una llamada. El usuario confirmó que se entendía la voz en el WAV de una compilación de prueba anterior, que el volumen respondió durante la transmisión y que el panel quedó **Listo** al retirar y reconectar el cable. La entrega quita la grabación WAV a petición del usuario. Se compiló el EXE y se verificó la firma del APK.
 
-### Micrófono de Steam para llamadas por USB
+### B2 completada · Micrófono de Steam para llamadas por USB
 
 Si Windows ya tiene el par **Steam Streaming Microphone**, PhoneBox puede usarlo como entrada de voz en Discord. El editor localiza el par de reproducción y captura por el nombre de interfaz que comunica Windows. El audio va del Moto Z2 a PhoneBox por el enlace ADB inverso y de ahí al dispositivo virtual de reproducción. El PCM y las colas de audio viven en memoria.
 
@@ -144,9 +144,9 @@ Si Windows ya tiene el par **Steam Streaming Microphone**, PhoneBox puede usarlo
 3. En el Moto Z2, apaga el Wi-Fi para la prueba y deja el cable de datos conectado. En **Ajustes → Micrófono USB**, pulsa **Iniciar**. El editor de Windows muestra **Enviando a Steam Streaming Microphone**.
 4. Al retirar el cable o pulsar **Detener**, PhoneBox descarta la cola de salida. Pulsa **Iniciar** para transmitir de nuevo.
 
-Se probó el par de Steam que ya estaba instalado con una señal sintética analizada en memoria. Con el Wi-Fi del Moto Z2 apagado, el EXE recibió 876 tramas por USB sin omisiones ni pausas de 45 ms o más en una sesión de comprobación y envió el audio al dispositivo de Steam. En una llamada real de Discord, el usuario confirmó que la otra persona oyó su voz. En la segunda prueba de desconexión, confirmó que dejó de oírla con el cable fuera. Windows dejó de recibir tramas, mostró **Sin transmisión** en la siguiente comprobación (0,81 s después de la primera detección del USB ausente) y no reanudó el micrófono al reconectar. No se grabó ni se guardó audio en ninguna comprobación.
+Se probó el par de Steam que ya estaba instalado con una señal sintética analizada en memoria. Con el Wi-Fi del Moto Z2 apagado, el EXE recibió 876 tramas por USB sin omisiones ni pausas de 45 ms o más en una sesión de comprobación y envió el audio al dispositivo de Steam. El usuario aprobó esta configuración tras una llamada real de Discord en la que la otra persona confirmó que oyó su voz. En la segunda prueba de desconexión, confirmó que dejó de oírla con el cable fuera. Windows dejó de recibir tramas, mostró **Sin transmisión** en la siguiente comprobación (0,81 s después de la primera detección del USB ausente) y no reanudó el micrófono al reconectar. No se grabó ni se guardó audio en ninguna comprobación.
 
-### B2 · Micrófono PhoneBox para llamadas
+### Controlador SysVAD de PhoneBox · Alternativa pendiente de firma
 
 El controlador propio **Micrófono PhoneBox** ya compila para Windows 11 x64. InfVerif e Inf2Cat validaron el INF y generaron el catálogo. El EXE con el puente de B2 pasó tests/smoke.py y el APK es el mismo de B1. Falta la firma de Microsoft para instalar el dispositivo y probar una llamada en Discord por USB, con el Wi-Fi del Moto Z2 apagado y sin guardar audio. La firma requiere una cuenta de hardware de Partner Center con un certificado EV de firma de código. Consulta la [compilación, paquete, firma, instalación y prueba](drivers/phonebox-mic/README.md).
 
