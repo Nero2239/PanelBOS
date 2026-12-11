@@ -60,6 +60,7 @@ sealed class EditorForm : Form
         tabs.TabPages.Add(ButtonsPage());
         tabs.TabPages.Add(PhonePage());
         tabs.TabPages.Add(ObsPage());
+        tabs.TabPages.Add(WindowsPage());
         Controls.Add(tabs);
         Controls.Add(status);
 
@@ -73,11 +74,11 @@ sealed class EditorForm : Form
         };
         countdown.Tick += async (_, _) => await TestTick();
         refresh.Tick += (_, _) => ShowStatus();
-        FormClosing += ConfirmClose;
+        FormClosing += HideOnClose;
         profile.SelectedIndex = 0;
         ShowStatus();
         refresh.Start();
-        Say("Los cambios llegan al teléfono al pulsar Guardar. Minimiza la ventana para seguir usando el panel.");
+        Say("Los cambios llegan al teléfono al pulsar Guardar. Puedes cerrar el editor y seguir usando el panel.");
     }
 
     protected override void Dispose(bool disposing)
@@ -159,6 +160,33 @@ sealed class EditorForm : Form
             new Label { AutoSize = true, Text = "Contraseña" }, password,
             Row(connect, update),
             new Label { AutoSize = true, Text = "Habilita el servidor WebSocket en Herramientas de OBS." });
+    }
+
+    TabPage WindowsPage()
+    {
+        var start = new CheckBox { AutoSize = true, Text = "Iniciar con Windows" };
+        void Update(object? sender, EventArgs args)
+        {
+            try { start.Checked = StartupRegistration.Enabled; }
+            catch (Exception ex) when (StartupRegistration.IsUnavailable(ex))
+            {
+                start.Checked = false;
+                Say("No se pudo consultar el inicio automático. " + ex.Message);
+            }
+        }
+        start.Click += (_, _) =>
+        {
+            try { StartupRegistration.Enabled = start.Checked; }
+            catch (Exception ex) when (StartupRegistration.IsUnavailable(ex))
+            {
+                Update(null, EventArgs.Empty);
+                Warn("No se pudo cambiar el inicio automático. " + ex.Message);
+            }
+        };
+        Update(null, EventArgs.Empty);
+        Activated += Update;
+        return Page("Windows", start,
+            new Label { AutoSize = true, Text = "PhoneBox se ejecuta en la bandeja. Usa Salir en su menú para detenerlo." });
     }
 
     static TabPage Page(string title, params Control[] controls)
@@ -538,14 +566,19 @@ sealed class EditorForm : Form
         catch (Exception ex) when (SaveFailure(ex)) { Say(ex.Message); }
     }
 
-    void ConfirmClose(object? sender, FormClosingEventArgs e)
+    void HideOnClose(object? sender, FormClosingEventArgs e)
     {
-        if (e.CloseReason == CloseReason.WindowsShutDown) return;
-        var question = dirty
-            ? "Hay cambios sin guardar. ¿Cerrar PhoneBox y descartarlos?"
-            : "Al cerrar, el teléfono deja de controlar la PC. Para seguir usándolo, minimiza la ventana. ¿Cerrar PhoneBox?";
-        e.Cancel = MessageBox.Show(this, question, "PhoneBox", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
-            MessageBoxDefaultButton.Button2) != DialogResult.Yes;
+        if (e.CloseReason != CloseReason.UserClosing) return;
+        e.Cancel = true;
+        Hide();
+    }
+
+    public bool ConfirmExit()
+    {
+        if (!dirty) return true;
+        const string question = "Hay cambios sin guardar. ¿Salir de PhoneBox y descartarlos?";
+        return MessageBox.Show(Visible ? this : null, question, Text, MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
     }
 
     void ShowStatus()

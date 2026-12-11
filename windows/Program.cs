@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -8,16 +7,18 @@ using PhoneBox;
 const int usbPort = 43170, localPort = 43171;
 var localUrl = $"http://127.0.0.1:{localPort}";
 var headless = args.Contains("--no-editor");
+var fromStartup = args.Contains("--startup");
 var testApi = Environment.GetEnvironmentVariable("PHONEBOX_TEST_API") == "1";
-var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneBox");
-var overrideDirectory = Environment.GetEnvironmentVariable("PHONEBOX_DATA_DIR");
-var store = new LocalStore(string.IsNullOrWhiteSpace(overrideDirectory) ? directory : overrideDirectory);
+using var openRequested = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\PhoneBox.OpenEditor");
 using var instance = new Mutex(true, "Local\\PhoneBox", out var ownsInstance);
 if (!ownsInstance)
 {
-    Report("PhoneBox ya está abierto en esta sesión.");
+    if (!headless && !fromStartup) openRequested.Set();
     return;
 }
+var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneBox");
+var overrideDirectory = Environment.GetEnvironmentVariable("PHONEBOX_DATA_DIR");
+var store = new LocalStore(string.IsNullOrWhiteSpace(overrideDirectory) ? directory : overrideDirectory);
 // Copia única de los perfiles anteriores antes de que esta versión escriba sobre ellos.
 store.Backup("profiles.json", "profiles.antes-0.2.json");
 var pairing = new Pairing(store);
@@ -128,11 +129,11 @@ if (headless)
 // WinForms necesita su propio hilo STA; Kestrel sigue atendiendo al teléfono en segundo plano.
 var window = new Thread(() =>
 {
+    System.Windows.Forms.Application.SetHighDpiMode(HighDpiMode.SystemAware);
     System.Windows.Forms.Application.EnableVisualStyles();
     System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
-    System.Windows.Forms.Application.SetHighDpiMode(HighDpiMode.SystemAware);
-    using var form = new EditorForm(controller, pairing);
-    System.Windows.Forms.Application.Run(form);
+    using var tray = new TrayContext(controller, pairing, openRequested);
+    System.Windows.Forms.Application.Run(tray);
 });
 window.SetApartmentState(ApartmentState.STA);
 window.Start();
@@ -141,7 +142,7 @@ await app.StopAsync();
 
 void Report(string message)
 {
-    if (headless) Console.Error.WriteLine(message);
+    if (headless || fromStartup) Console.Error.WriteLine(message);
     else MessageBox.Show(message, "PhoneBox", MessageBoxButtons.OK, MessageBoxIcon.Information);
 }
 

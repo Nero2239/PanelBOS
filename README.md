@@ -17,7 +17,7 @@ dotnet publish .\windows\PhoneBox.csproj -c Release -r win-x64 --self-contained 
 
 El resultado es `dist\windows\PhoneBox.exe`. Puedes copiar el ejecutable a la carpeta que elijas y abrirlo con doble clic. Una PC sin el SDK necesita **.NET Desktop Runtime 9** y **ASP.NET Core Runtime 9** de la misma arquitectura. Para un ejecutable con los runtimes incluidos, cambia `--self-contained false` por `--self-contained true`. Esa compilación puede descargar componentes desde NuGet. Para Windows ARM de 64 bits cambia `win-x64` por `win-arm64`.
 
-Al ejecutar `PhoneBox.exe` se abre el editor como ventana de Windows, sin consola ni navegador. Minimízalo para seguir usando el panel; al cerrarlo, PhoneBox termina. Para actualizarlo, ciérralo y reemplaza el ejecutable. En el primer arranque de 0.2.0 se copia `profiles.json` a `profiles.antes-0.2.json`; los botones y nombres guardados se conservan. El puerto local 43171 solo sirve la demostración.
+La primera ejecución de PhoneBox queda en la bandeja del sistema. Abre el editor con **Abrir editor** en el menú del icono, con doble clic en el icono o ejecutando de nuevo `PhoneBox.exe`. Cerrar la ventana mantiene el enlace USB activo. Usa **Salir** en la bandeja antes de reemplazar el ejecutable. Para arrancar al iniciar sesión, activa **Iniciar con Windows** en la bandeja o en la pestaña **Windows** del editor. Si mueves el EXE, vuelve a activar la opción desde su nueva ubicación. En el primer arranque de 0.2.0 se copia `profiles.json` a `profiles.antes-0.2.json`. El puerto local 43171 sirve la demostración.
 
 ## Generar e instalar en Android
 
@@ -114,7 +114,7 @@ Si se interrumpe la conexión durante una acción, PhoneBox muestra que faltó l
 
 ## Verificación
 
-La prueba automática usa la API de PhoneBox en Windows y un servidor WebSocket 5 simulado con contraseña. Cierra cualquier instancia abierta de PhoneBox y ejecuta lo siguiente con Python 3.10 o posterior.
+La prueba automática usa la API de PhoneBox en Windows y un servidor WebSocket 5 simulado con contraseña. Sal de PhoneBox desde la bandeja y cierra la actividad de Android antes de esta prueba. El servidor temporal usa un conjunto de vínculos separado. Ejecuta lo siguiente con Python 3.10 o posterior.
 
 ```powershell
 python .\tests\smoke.py .\dist\windows\PhoneBox.exe
@@ -157,14 +157,11 @@ Compilación y pruebas registradas en **Estado de 0.2.0**.
 
 ### 1. PhoneBox en segundo plano en la PC
 
-Objetivo: el teléfono detecta la PC sin que haya una ventana abierta. El editor solo sirve para cambiar botones y ajustes. Un proceso de PhoneBox debe seguir ejecutándose, porque es el que realiza las acciones.
+Implementado con un icono de bandeja y una sola instancia por sesión. **Iniciar con Windows** registra el ejecutable con `--startup` en la clave `Run` del usuario. El proceso usa el audio y el teclado de esa sesión. La segunda ejecución manual abre el editor del proceso existente.
 
-- Arrancar sin ventana, con icono en la bandeja del sistema (menú **Abrir editor** y **Salir**).
-- Opción **Iniciar con Windows** por usuario (por ejemplo, la clave `HKCU\...\Run`), activable desde el editor y la bandeja. No usar un servicio de Windows: no puede enviar teclas ni usar el audio de la sesión.
-- Cerrar la ventana del editor la oculta y no detiene PhoneBox (cambia el comportamiento actual).
-- Abrir `PhoneBox.exe` por segunda vez muestra el editor de la instancia que ya está en ejecución.
-
-Aceptación: tras reiniciar la PC y sin abrir nada, al conectar el USB el panel se conecta solo. No aparece ninguna ventana ni se roba el foco.
+- **Windows.** Pasó `tests/smoke.py`. Se comprobó el arranque con `--startup` sin ventana ni cambio de foco, la apertura del editor en el mismo proceso al volver a ejecutar el EXE y el cierre del editor sin detener el proceso. La casilla escribió la entrada de inicio esperada y se devolvió a su ajuste original.
+- **Moto Z2.** Se restauró el vínculo habitual después de la prueba aislada. Con el editor cerrado, el panel siguió recibiendo métricas por USB.
+- **Pendiente.** Verificar el inicio automático después de reiniciar físicamente la PC, iniciar sesión y conectar el Moto Z2 sin abrir el editor.
 
 ### 2. WhatsApp en el panel
 

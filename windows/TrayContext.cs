@@ -1,0 +1,92 @@
+namespace PhoneBox;
+
+sealed class TrayContext : ApplicationContext
+{
+    readonly Controller controller;
+    readonly Pairing pairing;
+    readonly EventWaitHandle openRequested;
+    readonly NotifyIcon tray;
+    readonly ContextMenuStrip menu = new();
+    readonly ToolStripMenuItem autostart = new("Iniciar con Windows");
+    readonly System.Windows.Forms.Timer requests = new() { Interval = 200 };
+    EditorForm? editor;
+
+    public TrayContext(Controller controller, Pairing pairing, EventWaitHandle openRequested)
+    {
+        this.controller = controller;
+        this.pairing = pairing;
+        this.openRequested = openRequested;
+        menu.Items.Add("Abrir editor", null, (_, _) => ShowEditor());
+        menu.Items.Add(autostart);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Salir", null, (_, _) => Quit());
+        autostart.Click += (_, _) => ChangeStartup();
+        menu.Opening += (_, _) => UpdateStartup();
+
+        tray = new NotifyIcon
+        {
+            Icon = SystemIcons.Application, Text = "PhoneBox", ContextMenuStrip = menu, Visible = true
+        };
+        tray.DoubleClick += (_, _) => ShowEditor();
+        requests.Tick += (_, _) =>
+        {
+            if (openRequested.WaitOne(0)) ShowEditor();
+        };
+        requests.Start();
+    }
+
+    void ShowEditor()
+    {
+        if (editor is null || editor.IsDisposed) editor = new EditorForm(controller, pairing);
+        if (editor.WindowState == FormWindowState.Minimized) editor.WindowState = FormWindowState.Normal;
+        if (!editor.Visible) editor.Show();
+        editor.Activate();
+    }
+
+    void UpdateStartup()
+    {
+        try
+        {
+            autostart.Checked = StartupRegistration.Enabled;
+            autostart.Enabled = true;
+        }
+        catch (Exception ex) when (StartupRegistration.IsUnavailable(ex))
+        {
+            autostart.Checked = false;
+            autostart.Enabled = false;
+        }
+    }
+
+    void ChangeStartup()
+    {
+        try
+        {
+            StartupRegistration.Enabled = !autostart.Checked;
+            UpdateStartup();
+        }
+        catch (Exception ex) when (StartupRegistration.IsUnavailable(ex))
+        {
+            MessageBox.Show("Windows no permitió cambiar el inicio automático. " + ex.Message,
+                "PhoneBox", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    void Quit()
+    {
+        if (editor?.ConfirmExit() == false) return;
+        ExitThread();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            requests.Dispose();
+            if (editor is { IsDisposed: false }) editor.Dispose();
+            tray.Visible = false;
+            tray.Dispose();
+            menu.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}
