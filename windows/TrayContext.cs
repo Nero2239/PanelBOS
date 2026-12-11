@@ -25,7 +25,7 @@ sealed class TrayContext : ApplicationContext
 
         tray = new NotifyIcon
         {
-            Icon = SystemIcons.Application, Text = "PhoneBox", ContextMenuStrip = menu, Visible = true
+            Icon = AppIcon(SystemInformation.SmallIconSize), Text = "PhoneBox", ContextMenuStrip = menu, Visible = true
         };
         tray.DoubleClick += (_, _) => ShowEditor();
         requests.Tick += (_, _) =>
@@ -33,6 +33,12 @@ sealed class TrayContext : ApplicationContext
             if (openRequested.WaitOne(0)) ShowEditor();
         };
         requests.Start();
+    }
+
+    internal static Icon AppIcon(Size size)
+    {
+        using var stream = typeof(TrayContext).Assembly.GetManifestResourceStream("phonebox.ico")!;
+        return new Icon(stream, size);
     }
 
     void ShowEditor()

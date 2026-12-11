@@ -43,6 +43,7 @@ sealed class EditorForm : Form
         this.pairing = pairing;
         draft = controller.Config;
         Text = "PhoneBox · Editor";
+        Icon = TrayContext.AppIcon(SystemInformation.IconSize);
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(900, 580);
