@@ -1,4 +1,4 @@
-# Stream Deck 0.2.4
+# Stream Deck 0.2.5
 
 Panel táctil horizontal para controlar una PC con Windows desde Android. Nozomi ocupa la cápsula de la izquierda. El centro reúne CPU, RAM, actividad de disco y el volumen de Windows. A la derecha, **Escritorio**, **OBS**, **Discord** y **Spotify** muestran hasta seis acciones por página en dos columnas. El único enlace del teléfono a la PC es el cable USB. La configuración se guarda en el editor nativo de Windows. Si un perfil tiene más botones de los que caben, el panel los reparte en páginas.
 
@@ -123,6 +123,19 @@ python .\tests\smoke.py .\dist\windows\PhoneBox.exe
 ```
 
 La prueba modifica temporalmente el volumen, lo restaura, reproduce un WAV breve y solicita abrir `whoami.exe`. Guarda configuraciones de prueba independientes en `dist\smoke-*`. Comprueba autenticación, métricas, audio, migración de perfiles, acciones OBS simuladas, límites de Discord, deduplicación y persistencia al reiniciar.
+
+### Estado de 0.2.5 · B1 de micrófono USB
+
+1. Abre Stream Deck en ambas plataformas y conecta el Moto Z2 con el cable de datos. Conserva el vínculo USB habitual.
+2. En el Moto Z2 abre **Ajustes → Micrófono USB → Iniciar**. Android solicita permiso de micrófono. El estado muestra **Transmitiendo** y aparece **MIC** en el encabezado.
+3. En el editor nativo abre **Micrófono USB** para ver el nivel y los cortes. La **Escucha de prueba** sale por el dispositivo de reproducción predeterminado y arranca apagada. Los auriculares evitan realimentación durante esa prueba.
+4. Pulsa **Detener** para cortar el audio. Salir de la app en Android o retirar el cable también lo corta. Al volver, hay que pulsar **Iniciar** de nuevo.
+
+El flujo usa PCM mono de 16 bits y 16 kHz, en tramas de 20 ms, por un socket autenticado separado de las peticiones del panel. Reutiliza el puerto ADB inverso en loopback. Android conserva un máximo de tres tramas pendientes y descarta las más antiguas cuando se llena. Windows procesa el audio en directo y el producto no ofrece grabación ni guarda el audio.
+
+**Pruebas.** Android 9 y Chromium 74 en el Moto Z2 con Wi-Fi apagado. En una ejecución se recibieron 1 975 tramas (39,5 s de PCM), cero omitidas y cero pausas de 45 ms o más. En una comprobación posterior el panel mostró 3 ms desde que `AudioRecord` entregó una trama hasta que Android recibió la confirmación de Windows, de los cuales 2 ms correspondieron al envío y su confirmación. Esta lectura puntual excluye los 20 ms necesarios para llenar una trama y la latencia de reproducción o de una llamada. El usuario confirmó que se entendía la voz en el WAV de una compilación de prueba anterior, que el volumen respondió durante la transmisión y que el panel quedó **Listo** al retirar y reconectar el cable. La entrega quita la grabación WAV a petición del usuario. Se compiló el EXE y se verificó la firma del APK.
+
+**Discord.** B1 por sí solo no registra una entrada de Windows. La prueba en una llamada requiere el dispositivo de B2.
 
 ### Estado de 0.2.4 · Fase A de WhatsApp
 

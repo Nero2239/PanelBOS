@@ -38,7 +38,11 @@ public final class MainActivity extends Activity {
     private static final String APP_HOST = "phonebox.local";
     private final ExecutorService commands = Executors.newSingleThreadExecutor();
     private final ExecutorService status = Executors.newSingleThreadExecutor();
+    private static final int RECORD_PERMISSION = 74;
     private WebView view;
+    private UsbMicrophone microphone;
+    private String pendingMicrophoneToken;
+    private boolean resumed;
     private WhatsAppBridge whatsApp;
     private volatile boolean destroyed;
     private boolean trace;
@@ -63,6 +67,7 @@ public final class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
+        microphone = new UsbMicrophone(this::microphoneStatus);
         view.addJavascriptInterface(new Bridge(), "PhoneBoxBridge");
         whatsApp = new WhatsAppBridge(this, view);
         view.addJavascriptInterface(whatsApp, "PhoneBoxWhatsApp");
@@ -110,10 +115,13 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         whatsApp.resume();
     }
 
     @Override protected void onPause() {
+        resumed = false;
+        microphone.stop();
         whatsApp.pause();
         super.onPause();
     }
@@ -145,6 +153,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         destroyed = true;
+        microphone.stop();
         commands.shutdownNow();
         status.shutdownNow();
         whatsApp.destroy();
@@ -154,7 +163,49 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private void microphoneStatus(boolean running, String detail) {
+        runOnUiThread(() -> {
+            if (!destroyed) view.evaluateJavascript("window.phoneBoxMicrophoneStatus(" + running
+                + "," + JSONObject.quote(detail) + ")", null);
+        });
+    }
+
+    private void startMicrophone(String token) {
+        if (!resumed || !token.matches("[A-F0-9]{64}") || microphone.isActive()) return;
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+            == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            microphone.start(token);
+        } else {
+            pendingMicrophoneToken = token;
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, RECORD_PERMISSION);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] result) {
+        super.onRequestPermissionsResult(request, permissions, result);
+        if (request != RECORD_PERMISSION) return;
+        String token = pendingMicrophoneToken;
+        pendingMicrophoneToken = null;
+        if (token != null && result.length > 0 && result[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            // Android puede entregar el resultado antes de reanudar la actividad.
+            view.post(() -> {
+                if (resumed) startMicrophone(token);
+                else microphoneStatus(false, "Permiso concedido. Pulsa Iniciar.");
+            });
+        } else microphoneStatus(false, "Activa el permiso de micrófono para transmitir.");
+    }
+
     private final class Bridge {
+        @JavascriptInterface public boolean hasUsbMicrophone() { return true; }
+
+        @JavascriptInterface public void startUsbMicrophone(String token) {
+            runOnUiThread(() -> startMicrophone(token));
+        }
+
+        @JavascriptInterface public void stopUsbMicrophone() {
+            runOnUiThread(microphone::stop);
+        }
+
         @JavascriptInterface public boolean isTracing() { return trace; }
 
         @JavascriptInterface public void timing(String message) {

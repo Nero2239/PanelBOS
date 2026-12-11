@@ -13,7 +13,7 @@
     <Product>Stream Deck</Product>
     <Title>Stream Deck</Title>
     <Description>Panel táctil Stream Deck</Description>
-    <Version>0.2.3</Version>
+    <Version>0.2.5</Version>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="phonebox.ico" LogicalName="phonebox.ico" />

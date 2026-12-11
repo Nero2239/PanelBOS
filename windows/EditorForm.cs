@@ -37,7 +37,7 @@ sealed class EditorForm : Form
     int seconds;
     PanelButton? testing;
 
-    public EditorForm(Controller controller, Pairing pairing)
+    public EditorForm(Controller controller, Pairing pairing, UsbMicrophone microphone)
     {
         this.controller = controller;
         this.pairing = pairing;
@@ -65,6 +65,7 @@ sealed class EditorForm : Form
         tabs.TabPages.Add(PhonePage());
         tabs.TabPages.Add(ObsPage());
         tabs.TabPages.Add(WindowsPage());
+        tabs.TabPages.Add(new MicrophonePage(microphone));
         var heading = new EditorTheme.Header
         {
             Dock = DockStyle.Top, Height = 52, Padding = new Padding(15, 0, 0, 0),

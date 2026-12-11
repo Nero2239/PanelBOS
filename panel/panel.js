@@ -24,7 +24,7 @@ $('phonebox').innerHTML = `
       <button type="button" id="spotify-tab" aria-pressed="false">${icon('spotify')} Spotify</button>
     </nav>
     <div class="top-tools">
-      <span class="pill link-state" role="status"><i class="dot"></i><span id="link-state">PC desconectada</span></span>
+      <span class="pill link-state" role="status"><i class="dot"></i><span id="link-state">PC desconectada</span><span id="microphone-indicator" aria-label="Micrófono transmitiendo" hidden>MIC</span></span>
       <button class="icon-btn" id="settings" aria-label="Ajustes" title="Ajustes">${icon('settings')}</button>
     </div>
   </header>
@@ -122,11 +122,21 @@ $('phonebox').innerHTML = `
             <option value="incoming">Llamada entrante</option><option value="closed">Discord cerrado</option>
             <option value="unknown">Estado no disponible</option></select>
         </label>` : `
+        <button type="button" class="soft" id="microphone-open" hidden>Micrófono USB</button>
         <label>Código de emparejamiento<input id="code" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="6" placeholder="6 dígitos"></label>
         <small class="status-note" id="pair-help">Genera un código en el editor de Windows.</small>
         <p class="status-note" id="pair-status" role="status"></p>`}
     </div>
     ${demo ? '' : '<div class="dialog-actions"><button type="button" class="soft" id="forget">Olvidar enlace</button><button type="button" class="soft primary" id="pair">Emparejar</button></div>'}
+  </dialog>
+  <dialog class="glass" id="microphone-dialog" aria-labelledby="microphone-title">
+    <div class="dialog-head"><h2 id="microphone-title">Micrófono USB</h2>
+      <button class="icon-btn" id="close-microphone" aria-label="Cerrar micrófono">${icon('close')}</button></div>
+    <div class="dialog-body">
+      <strong id="microphone-status" role="status">Sin conexión</strong>
+      <small id="microphone-detail" class="status-note">Se detiene al retirar el cable o salir de la app.</small>
+    </div>
+    <div class="dialog-actions"><button type="button" class="soft primary" id="microphone-toggle">Iniciar</button></div>
   </dialog>
   <dialog class="glass" id="stop-dialog" aria-labelledby="stop-title">
     <h2 id="stop-title">¿Detener grabación?</h2>
@@ -279,6 +289,7 @@ request.counter = 0;
 function setLink(next) {
   if (next === link) return;
   link = next;
+  if (next === 'offline' && microphoneRunning) PhoneBoxBridge.stopUsbMicrophone();
   reactionLabel = null;
   $('mascot-panel').dataset.reaction = 'false';
   if (next === 'offline' && $('sleep-dialog').open) $('sleep-dialog').close();
@@ -351,6 +362,7 @@ function render() {
   $('phonebox').dataset.motion = prefs.motion ? 'on' : 'off';
   setText('actions-title', ['desktop','spotify'].includes(prefs.profile) ? 'Acciones' : names[prefs.profile]);
   setText('link-state', demo ? 'Datos simulados' : linkNames[link]);
+  renderMicrophone();
   for (const key of Object.keys(names)) $(key + '-tab').setAttribute('aria-pressed', String(prefs.profile === key));
 
   $('metrics').dataset.stale = String(!online);
@@ -797,6 +809,39 @@ $('stop-recording').onclick = () => {
 };
 $('settings').onclick = () => $('settings-dialog').showModal();
 $('close-settings').onclick = () => $('settings-dialog').close();
+
+const microphoneAvailable = !demo && typeof PhoneBoxBridge !== 'undefined'
+  && typeof PhoneBoxBridge.hasUsbMicrophone === 'function' && PhoneBoxBridge.hasUsbMicrophone();
+let microphoneRunning = false;
+let microphoneDetail = '';
+function renderMicrophone() {
+  if (!microphoneAvailable) return;
+  const online = link === 'usb';
+  const transmitting = online && microphoneRunning && microphoneDetail.indexOf('Transmitiendo') === 0;
+  $('microphone-indicator').hidden = !transmitting;
+  setText('microphone-status', !online ? 'Sin conexión' : transmitting ? 'Transmitiendo' : microphoneRunning ? 'Conectando…' : 'Listo');
+  setText('microphone-detail', microphoneDetail || 'Se detiene al retirar el cable o salir de la app.');
+  setText('microphone-toggle', microphoneRunning ? 'Detener' : 'Iniciar');
+  $('microphone-toggle').disabled = !online && !microphoneRunning;
+}
+if (microphoneAvailable) {
+  $('microphone-open').hidden = false;
+  $('microphone-open').onclick = () => {
+    $('settings-dialog').close();
+    $('microphone-dialog').showModal();
+  };
+  $('close-microphone').onclick = () => $('microphone-dialog').close();
+  $('microphone-toggle').onclick = () => {
+    if (microphoneRunning) PhoneBoxBridge.stopUsbMicrophone();
+    else if (link === 'usb' && prefs.token) PhoneBoxBridge.startUsbMicrophone(prefs.token);
+  };
+  window.phoneBoxMicrophoneStatus = (running, detail) => {
+    microphoneRunning = running;
+    microphoneDetail = detail;
+    renderMicrophone();
+  };
+}
+
 $('show-nozomi').checked = prefs.mascot;
 $('animate-nozomi').checked = prefs.motion;
 $('show-nozomi').onchange = event => { prefs.mascot = event.target.checked; save(); render(); };

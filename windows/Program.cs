@@ -36,13 +36,15 @@ builder.WebHost.ConfigureKestrel(options =>
 builder.Services.AddSingleton(store);
 builder.Services.AddHostedService<UsbConnection>();
 builder.Services.AddSingleton<WindowsSystem>();
+builder.Services.AddSingleton<UsbMicrophone>();
 builder.Services.AddSingleton<ObsClient>();
 builder.Services.AddSingleton<DiscordControls>();
 builder.Services.AddSingleton<SpotifyControls>();
 builder.Services.AddSingleton<Controller>();
 builder.Services.AddHostedService(services => services.GetRequiredService<Controller>());
-var app = builder.Build();
+await using var app = builder.Build();
 var controller = app.Services.GetRequiredService<Controller>();
+var microphone = app.Services.GetRequiredService<UsbMicrophone>();
 var assets = typeof(Controller).Assembly;
 app.Use(async (context, next) =>
 {
@@ -115,6 +117,9 @@ app.MapGet("/api/spotify/cover/{id}", (string id, SpotifyControls spotify) =>
 app.MapPost("/api/action", async (PhoneAction action, HttpContext context) =>
     Results.Json(await controller.Perform((string)context.Items["token"]!, action)));
 
+app.MapGet("/api/microphone", (HttpContext context) =>
+    microphone.Receive(context, () => context.Items["token"] is string token && pairing.Contains(token)));
+
 try { await app.StartAsync(); }
 catch (IOException)
 {
@@ -132,7 +137,7 @@ var window = new Thread(() =>
     System.Windows.Forms.Application.SetHighDpiMode(HighDpiMode.SystemAware);
     System.Windows.Forms.Application.EnableVisualStyles();
     System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
-    using var tray = new TrayContext(controller, pairing, openRequested);
+    using var tray = new TrayContext(controller, pairing, openRequested, microphone);
     System.Windows.Forms.Application.Run(tray);
 });
 window.SetApartmentState(ApartmentState.STA);
