@@ -8,6 +8,8 @@ sealed class MicrophonePage : TabPage
     readonly Label virtualInput = new() { AutoSize = true };
     readonly Label diagnostics = new() { AutoSize = true };
     readonly Label warning = new() { AutoSize = true };
+    readonly CheckBox steam = new() { Text = "Enviar a Steam Streaming Microphone", AutoSize = true };
+    readonly Label steamHelp = new() { AutoSize = true, Text = "En Discord, selecciona Micrófono (Steam Streaming Microphone) como entrada." };
     readonly CheckBox listen = new() { Text = "Escucha de prueba", AutoSize = true };
     readonly System.Windows.Forms.Timer refresh = new() { Interval = 150 };
 
@@ -21,9 +23,10 @@ sealed class MicrophonePage : TabPage
         };
         content.Controls.AddRange([
             new Label { AutoSize = true, Text = "En Android, abre Ajustes → Micrófono USB para iniciar." },
-            link, level, diagnostics, virtualInput, listen, warning
+            link, level, diagnostics, steam, steamHelp, virtualInput, listen, warning
         ]);
         Controls.Add(content);
+        steam.CheckedChanged += (_, _) => microphone.SetSteamRoute(steam.Checked);
         listen.Click += (_, _) =>
         {
             warning.Text = microphone.SetListen(listen.Checked) ? "" : "Windows no pudo abrir la salida de audio.";
@@ -39,7 +42,12 @@ sealed class MicrophonePage : TabPage
         link.Text = state.Active ? "Transmitiendo por USB" : "Sin transmisión";
         level.Value = state.Level;
         diagnostics.Text = $"Tramas recibidas: {state.Received} · omitidas: {state.Lost} · pausas ≥45 ms: {state.Delayed}";
-        virtualInput.Text = microphone.VirtualInputStatus;
+        steam.Checked = state.RouteToSteam;
+        steam.Enabled = !state.SessionOpen;
+        steamHelp.Visible = state.RouteToSteam;
+        virtualInput.Text = !state.SessionOpen && state.RouteToSteam
+            ? "Steam seleccionado. Inicia el micrófono USB en Android."
+            : microphone.VirtualInputStatus;
         listen.Checked = state.Listening;
         listen.Enabled = state.Active;
     }

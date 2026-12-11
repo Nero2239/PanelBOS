@@ -5,7 +5,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace PhoneBox;
 
-// Envía el PCM únicamente al filtro KS que publica nuestro controlador.
+// Entrega PCM al destino de micrófono elegido para la sesión USB.
 sealed class VirtualMicrophoneFeed : IDisposable
 {
     static readonly Guid InterfaceId = new("19339879-3928-44DC-A428-51F352043E20");
@@ -16,7 +16,9 @@ sealed class VirtualMicrophoneFeed : IDisposable
     {
         FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true
     });
+    internal const string SteamDeviceName = "Steam Streaming Microphone";
     int sessionCounter, activeSession;
+    bool useSteam;
     volatile string state = "En espera del audio USB";
 
     readonly record struct Frame(int Session, byte[]? Pcm);
@@ -25,9 +27,10 @@ sealed class VirtualMicrophoneFeed : IDisposable
 
     internal string Status => state;
 
-    internal void Start()
+    internal void Start(bool steam)
     {
-        state = "Buscando Micrófono PhoneBox…";
+        useSteam = steam;
+        state = steam ? "Buscando el micrófono de Steam…" : "Buscando Micrófono PhoneBox…";
         Volatile.Write(ref activeSession, Interlocked.Increment(ref sessionCounter));
     }
 
@@ -48,6 +51,7 @@ sealed class VirtualMicrophoneFeed : IDisposable
     {
         int openedSession = 0, previous = 0;
         SafeFileHandle? device = null;
+        WaveMonitor? steam = null;
         var request = new byte[24];
         Properties.TryWriteBytes(request);
         BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(20), Set);
@@ -60,16 +64,36 @@ sealed class VirtualMicrophoneFeed : IDisposable
                 if (openedSession != session)
                 {
                     Close(device, request);
+                    steam?.Dispose();
                     device = null;
+                    steam = null;
                     openedSession = session;
                     previous = 0;
-                    if (session != 0)
+                    if (session != 0 && useSteam)
+                    {
+                        steam = OpenSteam();
+                        Report(session, steam is null ? "El par de audio de Steam no está disponible" : "Micrófono de Steam listo");
+                    }
+                    else if (session != 0)
                     {
                         device = FindDevice();
                         Report(session, device is null ? "Micrófono PhoneBox no disponible" : "Dispositivo PhoneBox listo");
                     }
                 }
-                if (frame.Session != session || frame.Pcm is null || device is null) continue;
+                if (frame.Session != session || frame.Pcm is null || session != Volatile.Read(ref activeSession)) continue;
+                if (steam is not null)
+                {
+                    if (steam.Send(frame.Pcm))
+                        Report(session, "Enviando a Steam Streaming Microphone");
+                    else
+                    {
+                        steam.Dispose();
+                        steam = null;
+                        Report(session, "Steam no aceptó audio. Reinicia la transmisión USB.");
+                    }
+                    continue;
+                }
+                if (device is null) continue;
                 previous = Resample(frame.Pcm, output, previous);
                 BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(16), 0);
                 if (DeviceIoControl(device, KsProperty, request, request.Length, output, output.Length, out _, IntPtr.Zero))
@@ -82,7 +106,19 @@ sealed class VirtualMicrophoneFeed : IDisposable
                 }
             }
         }
-        finally { Close(device, request); }
+        finally
+        {
+            steam?.Dispose();
+            Close(device, request);
+        }
+    }
+
+    static WaveMonitor? OpenSteam()
+    {
+        var playback = WindowsSystem.FindAudioEndpoint(0, SteamDeviceName);
+        return playback is not null && WindowsSystem.FindAudioEndpoint(1, SteamDeviceName) is not null
+            ? WaveMonitor.OpenEndpoint(playback)
+            : null;
     }
 
     void Report(int session, string description)

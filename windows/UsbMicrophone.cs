@@ -10,7 +10,7 @@ sealed class UsbMicrophone : IDisposable
     readonly object gate = new();
     readonly byte[] acknowledgement = [1];
     readonly VirtualMicrophoneFeed virtualInput = new();
-    bool active, disposed, listen;
+    bool active, disposed, listen, routeToSteam;
     int level, received, lost, delayed, previousSequence;
     long previousArrival;
     WaveMonitor? monitor;
@@ -35,7 +35,7 @@ sealed class UsbMicrophone : IDisposable
             level = received = lost = delayed = 0;
             previousSequence = -1;
             previousArrival = 0;
-            virtualInput.Start();
+            virtualInput.Start(routeToSteam);
         }
 
         try
@@ -103,7 +103,15 @@ sealed class UsbMicrophone : IDisposable
         get
         {
             lock (gate)
-                return new(active && received > 0, level, received, lost, delayed, listen);
+                return new(active && received > 0, level, received, lost, delayed, listen, active, routeToSteam);
+        }
+    }
+
+    internal void SetSteamRoute(bool enabled)
+    {
+        lock (gate)
+        {
+            if (!active && !disposed) routeToSteam = enabled;
         }
     }
 
@@ -140,5 +148,5 @@ sealed class UsbMicrophone : IDisposable
         }
     }
 
-    internal record Snapshot(bool Active, int Level, int Received, int Lost, int Delayed, bool Listening);
+    internal record Snapshot(bool Active, int Level, int Received, int Lost, int Delayed, bool Listening, bool SessionOpen, bool RouteToSteam);
 }

@@ -12,14 +12,36 @@ sealed class WaveMonitor : IDisposable
 
     WaveMonitor(IntPtr output) { this.output = output; }
 
-    internal static WaveMonitor? Open()
+    internal static WaveMonitor? OpenEndpoint(string id)
+    {
+        const uint QuerySize = 0x0812, QueryId = 0x0811;
+        for (uint index = 0, count = waveOutGetNumDevs(); index < count; index++)
+        {
+            var handle = (IntPtr)index;
+            if (waveOutMessage(handle, QuerySize, out uint bytes, UIntPtr.Zero) != 0 || bytes < 2 || bytes > 4096)
+                continue;
+            var buffer = Marshal.AllocHGlobal((int)bytes);
+            try
+            {
+                if (waveOutMessage(handle, QueryId, buffer, (UIntPtr)bytes) == 0 &&
+                    id.Equals(Marshal.PtrToStringUni(buffer), StringComparison.OrdinalIgnoreCase))
+                    return Open(index);
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+        return null;
+    }
+
+    internal static WaveMonitor? Open() => Open(WaveMapper);
+
+    static WaveMonitor? Open(uint outputId)
     {
         var format = new Format
         {
             Tag = 1, Channels = 1, SamplesPerSecond = UsbMicrophone.Rate,
             BytesPerSecond = UsbMicrophone.Rate * 2, BlockAlign = 2, Bits = 16
         };
-        if (waveOutOpen(out var device, WaveMapper, ref format, IntPtr.Zero, IntPtr.Zero, 0) != 0)
+        if (waveOutOpen(out var device, outputId, ref format, IntPtr.Zero, IntPtr.Zero, 0) != 0)
             return null;
         var player = new WaveMonitor(device);
         for (int index = 0; index < 3; index++)
@@ -85,6 +107,9 @@ sealed class WaveMonitor : IDisposable
         internal UIntPtr Reserved;
     }
 
+    [DllImport("winmm.dll")] static extern uint waveOutGetNumDevs();
+    [DllImport("winmm.dll")] static extern uint waveOutMessage(IntPtr device, uint message, out uint value, UIntPtr size);
+    [DllImport("winmm.dll")] static extern uint waveOutMessage(IntPtr device, uint message, IntPtr buffer, UIntPtr size);
     [DllImport("winmm.dll")] static extern uint waveOutOpen(out IntPtr output, uint device,
         ref Format format, IntPtr callback, IntPtr instance, uint flags);
     [DllImport("winmm.dll")] static extern uint waveOutPrepareHeader(IntPtr output, IntPtr header, uint size);

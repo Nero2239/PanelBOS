@@ -127,8 +127,7 @@ sealed class WindowsSystem : IDisposable
 
     internal static TResult UseEndpoint<TEndpoint, TResult>(int flow, Func<TEndpoint, TResult> action)
     {
-        var enumerator = (IDeviceEnumerator)Activator.CreateInstance(
-            Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))!)!;
+        var enumerator = NewEnumerator();
         IDevice? device = null;
         object? endpoint = null;
         try
@@ -144,6 +143,58 @@ sealed class WindowsSystem : IDisposable
             if (device is not null) Marshal.ReleaseComObject(device);
             Marshal.ReleaseComObject(enumerator);
         }
+    }
+
+    internal static string? FindAudioEndpoint(int flow, string deviceName)
+    {
+        var enumerator = NewEnumerator();
+        try
+        {
+            Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(flow, 1, out var devices));
+            try
+            {
+                Marshal.ThrowExceptionForHR(devices.GetCount(out uint count));
+                string? match = null;
+                for (uint index = 0; index < count; index++)
+                {
+                    if (devices.Item(index, out var device) < 0) continue;
+                    try
+                    {
+                        if (!HasInterfaceName(device, deviceName)) continue;
+                        if (match is not null) return null;
+                        Marshal.ThrowExceptionForHR(device.GetId(out match));
+                    }
+                    finally { Marshal.ReleaseComObject(device); }
+                }
+                return match;
+            }
+            finally { Marshal.ReleaseComObject(devices); }
+        }
+        catch (COMException) { return null; }
+        finally { Marshal.ReleaseComObject(enumerator); }
+    }
+
+    static IDeviceEnumerator NewEnumerator() => (IDeviceEnumerator)Activator.CreateInstance(
+        Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))!)!;
+
+    static bool HasInterfaceName(IDevice device, string name)
+    {
+        if (device.OpenPropertyStore(0, out var properties) < 0) return false;
+        try
+        {
+            // PKEY_DeviceInterface_FriendlyName identifies the interface without localizing the speaker or mic label.
+            var key = new PropertyKey
+            {
+                Format = new Guid("026E516E-B814-414B-83CD-856D6FEF4822"), Id = 2
+            };
+            if (properties.GetValue(ref key, out var value) < 0) return false;
+            try
+            {
+                return value.Type == 31 && name.Equals(Marshal.PtrToStringUni(value.Pointer), StringComparison.OrdinalIgnoreCase);
+            }
+            finally { PropVariantClear(ref value); }
+        }
+        finally { Marshal.ReleaseComObject(properties); }
     }
 
     internal static int Percent(double value) => (int)Math.Clamp(Math.Round(value), 0, 100);
@@ -186,15 +237,48 @@ sealed class WindowsSystem : IDisposable
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IDeviceEnumerator
     {
-        [PreserveSig] int EnumAudioEndpoints(int flow, uint mask, out IntPtr devices);
+        [PreserveSig] int EnumAudioEndpoints(int flow, uint mask, out IDeviceCollection devices);
         [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IDevice device);
+    }
+
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IDeviceCollection
+    {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int Item(uint index, out IDevice device);
     }
 
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IDevice
     {
         [PreserveSig] int Activate(ref Guid id, uint context, IntPtr args, [MarshalAs(UnmanagedType.IUnknown)] out object endpoint);
+        [PreserveSig] int OpenPropertyStore(uint access, out IPropertyStore store);
+        [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
     }
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropertyStore
+    {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int GetAt(uint index, out PropertyKey key);
+        [PreserveSig] int GetValue(ref PropertyKey key, out PropertyValue value);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PropertyKey
+    {
+        internal Guid Format;
+        internal uint Id;
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 24)]
+    struct PropertyValue
+    {
+        [FieldOffset(0)] internal ushort Type;
+        [FieldOffset(8)] internal IntPtr Pointer;
+    }
+
+    [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropertyValue value);
 
     [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IAudioEndpointVolume
