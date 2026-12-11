@@ -321,6 +321,7 @@ function spotifyStatus() {
 }
 
 function canUse(button, ignoreBusy = false) {
+  if (button.action === 'android-whatsapp') return Boolean(window.phoneBoxWhatsApp);
   if (link === 'offline' || (busy && !ignoreBusy) || !snapshot || button.configured === false) return false;
   if (['up','down','mute'].includes(button.action)) return snapshot.system.volume != null;
   if (button.action === 'system-volume') return snapshot.system.volume != null;
@@ -438,6 +439,22 @@ function render() {
   else for (const [group, items] of grouped)
     for (let index = 0; index < items.length; index += 6) pages.push([[group, items.slice(index, index + 6)]]);
   if (desktopExtras.length) pages.push([['Accesos', views.slice(buttons.length)]]);
+  if (prefs.profile === 'desktop' && window.phoneBoxWhatsApp) {
+    const card = { ...makeButton('android-whatsapp','WhatsApp','whatsapp'), enabled: true,
+      selected: false, recording: false, unread: window.phoneBoxWhatsApp.unread() };
+    if (!pages.length) pages.push([['Android', []]]);
+    const first = pages[0];
+    const [label, items] = first[first.length - 1];
+    const limit = first.length === 2 ? 3 : 6;
+    if (items.length >= limit) {
+      const displaced = items.splice(limit - 1);
+      const next = pages[1];
+      if (next && next.length === 1 && next[0][0] === label && next[0][1].length + displaced.length <= 6)
+        next[0][1].unshift(...displaced);
+      else pages.splice(1, 0, [[label, displaced]]);
+    }
+    items.push(card);
+  }
   pageCount = Math.max(1, pages.length);
   actionPage = Math.min(actionPage, pageCount - 1);
   $('pager').hidden = pageCount === 1;
@@ -445,7 +462,7 @@ function render() {
   $('page-next').disabled = actionPage >= pageCount - 1;
   const count = `${actionPage + 1} / ${pageCount}`;
   if ($('page-count').textContent !== count) $('page-count').textContent = count;
-  const signature = JSON.stringify([prefs.profile, actionPage, views]);
+  const signature = JSON.stringify([prefs.profile, actionPage, pages[actionPage]]);
   if (signature === tileSignature) { paintPending(); return; }
   tileSignature = signature;
   const grid = $('action-grid');
@@ -475,7 +492,7 @@ function render() {
 
 function paintPending() {
   document.querySelectorAll('#action-grid .tile').forEach(tile => {
-    const disabled = busy || tile.dataset.available !== 'true';
+    const disabled = busy && tile.dataset.id !== 'android-whatsapp' || tile.dataset.available !== 'true';
     if (tile.disabled !== disabled) tile.disabled = disabled;
     tile.classList.toggle('pending', tile.dataset.id === pendingId);
   });
@@ -542,7 +559,7 @@ function actionTile(view, status) {
   tile.dataset.active = String(Boolean(view.selected));
   tile.dataset.recording = String(view.recording);
   tile.dataset.available = String(view.enabled);
-  tile.disabled = busy || !view.enabled;
+  tile.disabled = busy && view.action !== 'android-whatsapp' || !view.enabled;
   tile.innerHTML = '<i class="tile-icon">' + icon(view.recording && view.icon === 'record' ? 'stop'
     : view.playing && view.icon === 'play' ? 'pause' : view.icon) + '</i>';
   const label = document.createElement('span');
@@ -550,6 +567,17 @@ function actionTile(view, status) {
     ? (view.playing ? 'Pausar' : 'Reproducir') : view.name;
   if (label.textContent !== view.name) tile.setAttribute('aria-label', label.textContent);
   tile.append(label);
+  if (view.action === 'android-whatsapp') {
+    tile.classList.add('wa-tile');
+    if (view.unread > 0) {
+      const badge = document.createElement('span');
+      badge.className = 'wa-tile-badge';
+      badge.textContent = String(view.unread);
+      badge.setAttribute('aria-hidden', 'true');
+      tile.append(badge);
+      tile.setAttribute('aria-label', 'WhatsApp · ' + view.unread + (view.unread === 1 ? ' mensaje nuevo' : ' mensajes nuevos'));
+    }
+  }
   const reason = view.reason || (view.action === 'discord-leave' && status !== 'active' ? 'Sin llamada activa'
     : ['discord-mute','discord-deafen','discord-camera'].includes(view.action) && status === 'closed' ? 'Discord cerrado' : '');
   if (view.action === 'record' || reason || view.configured === false || view.detail) {
@@ -649,6 +677,10 @@ function simulate(button, intent, value) {
 
 let pendingStop;
 async function run(button, confirmed = false, value = null) {
+  if (button.action === 'android-whatsapp' && window.phoneBoxWhatsApp) {
+    window.phoneBoxWhatsApp.open();
+    return;
+  }
   if (!canUse(button)) return;
   let intent = null;
   if (button.action === 'system-sleep') {
@@ -715,6 +747,7 @@ async function run(button, confirmed = false, value = null) {
 }
 
 function setProfile(profile) {
+  if (window.phoneBoxWhatsApp) window.phoneBoxWhatsApp.close();
   if (prefs.profile !== profile) actionPage = 0;
   prefs.profile = profile;
   save();

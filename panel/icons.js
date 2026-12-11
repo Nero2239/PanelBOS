@@ -1,6 +1,7 @@
 'use strict';
 const glyphs = {
   discord: '<path d="M7 6 4 7c-2 3-3 7-2 10 2 1 4 2 6 2l1-2m8-11 3 1c2 3 3 7 2 10-2 1-4 2-6 2l-1-2M7 16c3 1 7 1 10 0M8 6c2 1 6 1 8 0"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/>',
+  whatsapp: '<path d="M4 19l1-4a8 8 0 1 1 3 4l-4 1z"/><path d="M9 8c-1 1 0 3 1 4 1 1 3 2 4 1l1-1-2-1-.7 1c-1-.5-1.8-1.4-2.2-2.4l.8-.6-1-2z"/>',
   headphones: '<path d="M4 14v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="12" width="5" height="7" rx="2"/><rect x="16" y="12" width="5" height="7" rx="2"/>',
   camera: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/>',
   hangup: '<path d="M3 16v-3c2-5 16-5 18 0v3h-5l-1-4H9l-1 4z"/>',

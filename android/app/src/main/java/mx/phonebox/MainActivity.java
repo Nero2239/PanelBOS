@@ -36,6 +36,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService commands = Executors.newSingleThreadExecutor();
     private final ExecutorService status = Executors.newSingleThreadExecutor();
     private WebView view;
+    private WhatsAppBridge whatsApp;
     private volatile boolean destroyed;
     private boolean trace;
 
@@ -53,6 +54,8 @@ public final class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         view.addJavascriptInterface(new Bridge(), "PhoneBoxBridge");
+        whatsApp = new WhatsAppBridge(this, view);
+        view.addJavascriptInterface(whatsApp, "PhoneBoxWhatsApp");
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView source, WebResourceRequest request) {
                 return true;
@@ -66,8 +69,8 @@ public final class MainActivity extends Activity {
                 if (file == null) return missing();
                 var mime = switch (file) {
                     case "/index.html" -> "text/html";
-                    case "/panel.js", "/icons.js" -> "text/javascript";
-                    case "/panel.css" -> "text/css";
+                    case "/panel.js", "/icons.js", "/whatsapp.js" -> "text/javascript";
+                    case "/panel.css", "/whatsapp.css" -> "text/css";
                     case "/nozomi.png" -> "image/png";
                     default -> null;
                 };
@@ -90,6 +93,16 @@ public final class MainActivity extends Activity {
             java.util.Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(new byte[0]));
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        whatsApp.resume();
+    }
+
+    @Override protected void onPause() {
+        whatsApp.pause();
+        super.onPause();
+    }
+
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) immersive();
@@ -109,8 +122,9 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        view.evaluateJavascript("(() => { const dialog = document.querySelector('dialog[open]'); " +
-            "if (!dialog) return false; dialog.close(); return true; })()",
+        view.evaluateJavascript("(() => { const dialogs = document.querySelectorAll('dialog[open]'); " +
+            "if (dialogs.length) { dialogs[dialogs.length - 1].close(); return true; } " +
+            "return window.phoneBoxWhatsAppBack ? window.phoneBoxWhatsAppBack() : false; })()",
             result -> { if ("false".equals(result)) finish(); });
     }
 
@@ -118,6 +132,8 @@ public final class MainActivity extends Activity {
         destroyed = true;
         commands.shutdownNow();
         status.shutdownNow();
+        whatsApp.destroy();
+        view.removeJavascriptInterface("PhoneBoxWhatsApp");
         view.removeJavascriptInterface("PhoneBoxBridge");
         view.destroy();
         super.onDestroy();

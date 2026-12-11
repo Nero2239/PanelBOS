@@ -1,4 +1,4 @@
-# PhoneBox 0.2.1
+# PhoneBox 0.2.2
 
 Panel táctil horizontal para controlar una PC con Windows desde Android. Nozomi ocupa la cápsula de la izquierda. El centro reúne CPU, RAM, actividad de disco y el volumen de Windows. A la derecha, **Escritorio**, **OBS**, **Discord** y **Spotify** muestran hasta seis acciones por página en dos columnas. El único enlace del teléfono a la PC es el cable USB. La configuración se guarda en el editor nativo de Windows. Si un perfil tiene más botones de los que caben, el panel los reparte en páginas.
 
@@ -122,6 +122,13 @@ python .\tests\smoke.py .\dist\windows\PhoneBox.exe
 
 La prueba modifica temporalmente el volumen, lo restaura, reproduce un WAV breve y solicita abrir `whoami.exe`. Guarda configuraciones de prueba independientes en `dist\smoke-*`. Comprueba autenticación, métricas, audio, migración de perfiles, acciones OBS simuladas, límites de Discord, deduplicación y persistencia al reiniciar.
 
+### Estado de 0.2.2
+
+- **Android.** Se compiló y verificó la firma del APK. Se instaló en el Moto Z2 con Chromium 74 y se comprobó la ficha en la primera página de Escritorio.
+- **Windows.** El EXE de la rama actualizada compiló con los iconos de la rama. Las funciones de WhatsApp están en Android.
+- **Navegador.** Se verificaron 740 × 360 y 568 × 320 con un puente de prueba aislado, con la PC marcada como desconectada. Se comprobó navegación, contador, búsqueda, vista previa oculta, texto literal, cancelación, envío rápido simulado y preparación del mensaje nuevo.
+- **Prueba real con la PC desconectada.** El usuario confirmó que el Moto Z2 vinculado recibió el mensaje con el cable USB retirado y que la respuesta enviada desde PhoneBox llegó a la otra cuenta. El APK final limita los datos que carga la vista a las vistas previas y la conversación elegida. Este ajuste se comprobó con el puente de prueba del navegador.
+
 ### Estado de 0.2.1
 
 - **Windows.** Se compiló el EXE y se abrió el editor WinForms con la cuadrícula nativa. Pasó `tests/smoke.py`, incluido el cambio y la restauración del volumen de salida y la ganancia del micrófono. La regresión con OBS simulado confirmó que el volumen sigue respondiendo durante una consulta lenta.
@@ -172,19 +179,17 @@ Implementado con un icono de bandeja y una sola instancia por sesión. **Iniciar
 
 ### 2. WhatsApp en el panel
 
-Objetivo: ver, responder y enviar mensajes desde el panel.
+Disponible en Android desde **Escritorio → WhatsApp**, en la primera página de acciones. Instala WhatsApp oficial en el teléfono del panel. Si la cuenta principal está en otro teléfono, vincula el Moto Z2 como dispositivo adicional y conéctalo a internet. El enlace con Windows sigue siendo USB. [Dispositivos vinculados](https://faq.whatsapp.com/378279804439436/?locale=es_LA).
 
-WhatsApp no ofrece una API oficial para cuentas personales. **No usar** bibliotecas no oficiales (Baileys, whatsapp-web.js ni similares) ni automatizar WhatsApp Web o Desktop: [sus condiciones](https://www.whatsapp.com/legal/terms-of-service) prohíben el acceso automatizado no autorizado y la cuenta puede quedar bloqueada.
+1. En la vista de WhatsApp, pulsa **Dar acceso a notificaciones** y habilita PhoneBox en los Ajustes de Android.
+2. Vuelve al panel. Los nuevos mensajes incrementan el contador de la ficha y de su chat. Puedes buscar entre los chats recibidos. El acceso funciona con la PC desconectada.
+3. Pulsa **Escribir respuesta** para usar la acción de la notificación. Cuando ya no esté disponible, pulsa **Abrir en WhatsApp**. Las respuestas rápidas dejan tres segundos para **Deshacer** antes de enviarse. Desde **Ajustes → WhatsApp** puedes editar las seis respuestas y ocultar las vistas previas. [Respuesta directa de Android](https://developer.android.com/reference/android/app/RemoteInput).
+4. Para iniciar un chat, pulsa **Mensaje nuevo**, escribe el número con código de país y prepara el texto. PhoneBox abre el borrador en WhatsApp oficial. Pulsa **Enviar** allí para finalizar.
 
-Enfoque: usar el WhatsApp oficial instalado en el mismo Android que muestra el panel. Si la cuenta está en otro teléfono, vincular el teléfono del panel como dispositivo adicional desde WhatsApp. El teléfono del panel necesita internet; el enlace con la PC sigue siendo solo USB.
+Solo aparecen mensajes que llegan como notificación mientras PhoneBox está abierto. Los chats silenciados o ya abiertos pueden no generar notificaciones. PhoneBox conserva la sesión de chat en memoria, sin historial, y no envía mensajes a la PC ni los escribe en archivos o registros. Solo guarda las preferencias y las respuestas rápidas configuradas como opciones de la app.
 
-- Leer los mensajes entrantes con `NotificationListenerService`, solo del paquete de WhatsApp, con permiso concedido por la persona en Ajustes de Android.
-- Responder con la acción `RemoteInput` de la notificación.
-- Mensaje nuevo: abrir WhatsApp con el destinatario y el texto preparados (enlace `wa.me`). La persona pulsa **Enviar** en WhatsApp. No automatizar esa pulsación.
-- Limitación que se debe mostrar: solo aparecen mensajes que llegan como notificación mientras PhoneBox está activo. No hay historial, y los chats silenciados o ya abiertos pueden no aparecer.
-- Privacidad: los mensajes no se envían a la PC, no se guardan en disco ni en registros. Mostrarlos con `textContent`, nunca como HTML. Permitir ocultar la vista previa, útil al transmitir.
+**Prueba de extremo a extremo.** Con el Moto Z2 vinculado, retira el cable, conserva internet y abre WhatsApp desde la ficha del Escritorio. Pide a una cuenta distinta que envíe un mensaje, comprueba que aparece y responde desde el panel. Confirma en el teléfono remitente que llegó la respuesta. Haz una segunda prueba de **Deshacer** antes de que pasen tres segundos.
 
-Aceptación: llega un mensaje, aparece en el panel, la respuesta se recibe en el otro teléfono y funciona sin la PC conectada.
 
 ### 3. Soundboard de Discord
 
@@ -231,7 +236,7 @@ Sin RPC autorizado, mostrar los controles actuales por atajo, sin participantes 
 
 Referencias: [diseño](docs/design/whatsapp.png) y [componente](docs/design/WhatsAppControlView.jsx) (boceto en React; no usar React). Seguir también el punto 2.
 
-**Acceso.** WhatsApp se abre desde una ficha en la cuadrícula de **acciones** del Escritorio, en la primera página. **No lleva pestaña en la barra superior** ni barra inferior. La ficha muestra cuántos mensajes nuevos hay y la vista tiene un botón **Volver**. La ficha y la vista viven en Android y funcionan sin la PC conectada.
+**Implementado en Android.** WhatsApp se abre desde una ficha en la cuadrícula de **acciones** del Escritorio, en la primera página. **No lleva pestaña en la barra superior** ni barra inferior. La ficha muestra cuántos mensajes nuevos hay y la vista tiene un botón **Volver**. La ficha y la vista viven en Android y funcionan sin la PC conectada.
 
 **Composición.** Cápsula de Nozomi a la izquierda, lista de chats al centro y conversación a la derecha, con el encabezado actual de PhoneBox.
 
