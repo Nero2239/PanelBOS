@@ -135,7 +135,9 @@ El flujo usa PCM mono de 16 bits y 16 kHz, en tramas de 20 ms, por un socket aut
 
 **Pruebas.** Android 9 y Chromium 74 en el Moto Z2 con Wi-Fi apagado. En una ejecución se recibieron 1 975 tramas (39,5 s de PCM), cero omitidas y cero pausas de 45 ms o más. En una comprobación posterior el panel mostró 3 ms desde que `AudioRecord` entregó una trama hasta que Android recibió la confirmación de Windows, de los cuales 2 ms correspondieron al envío y su confirmación. Esta lectura puntual excluye los 20 ms necesarios para llenar una trama y la latencia de reproducción o de una llamada. El usuario confirmó que se entendía la voz en el WAV de una compilación de prueba anterior, que el volumen respondió durante la transmisión y que el panel quedó **Listo** al retirar y reconectar el cable. La entrega quita la grabación WAV a petición del usuario. Se compiló el EXE y se verificó la firma del APK.
 
-**Discord.** B1 por sí solo no registra una entrada de Windows. La prueba en una llamada requiere el dispositivo de B2.
+### B2 · Micrófono PhoneBox para llamadas
+
+El puente del EXE y la adaptación de SysVAD están en el repositorio. Consulta la [compilación, firma, instalación y desinstalación](drivers/phonebox-mic/README.md). Windows debe cargar el controlador para que Discord pueda elegir **Micrófono PhoneBox** como entrada. MSBuild devolvió **MSB8020** porque falta el conjunto **WindowsKernelModeDriver10.0**. Queda por compilar y firmar el paquete con el WDK y comprobar voz y silencio en Discord. Las protecciones de Windows siguen activas y no se instaló ningún controlador. El EXE con el puente de B2 compiló y pasó tests/smoke.py. El APK es el mismo de B1.
 
 ### Estado de 0.2.4 · Fase A de WhatsApp
 

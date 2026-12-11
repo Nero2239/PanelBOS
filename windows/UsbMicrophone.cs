@@ -9,6 +9,7 @@ sealed class UsbMicrophone : IDisposable
     internal const int Rate = 16000, FrameBytes = 640;
     readonly object gate = new();
     readonly byte[] acknowledgement = [1];
+    readonly VirtualMicrophoneFeed virtualInput = new();
     bool active, disposed, listen;
     int level, received, lost, delayed, previousSequence;
     long previousArrival;
@@ -34,6 +35,7 @@ sealed class UsbMicrophone : IDisposable
             level = received = lost = delayed = 0;
             previousSequence = -1;
             previousArrival = 0;
+            virtualInput.Start();
         }
 
         try
@@ -59,6 +61,7 @@ sealed class UsbMicrophone : IDisposable
             {
                 active = false;
                 level = 0;
+                virtualInput.Stop();
                 monitor?.Dispose();
                 monitor = null;
                 listen = false;
@@ -82,6 +85,7 @@ sealed class UsbMicrophone : IDisposable
             for (int position = 0; position < pcm.Length; position += 2)
                 peak = Math.Max(peak, Math.Abs((int)BinaryPrimitives.ReadInt16LittleEndian(pcm[position..])));
             level = Math.Min(100, peak * 100 / 32768);
+            virtualInput.Send(pcm);
             if (listen && monitor?.Send(pcm) == false)
             {
                 monitor.Dispose();
@@ -91,6 +95,8 @@ sealed class UsbMicrophone : IDisposable
             return true;
         }
     }
+
+    internal string VirtualInputStatus => virtualInput.Status;
 
     internal Snapshot Status
     {
@@ -127,6 +133,7 @@ sealed class UsbMicrophone : IDisposable
         lock (gate)
         {
             disposed = true;
+            virtualInput.Dispose();
             monitor?.Dispose();
             monitor = null;
             listen = false;
