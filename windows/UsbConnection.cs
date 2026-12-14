@@ -12,22 +12,29 @@ sealed class UsbConnection(ILogger<UsbConnection> logger) : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var bundledAdb = Path.Combine(AppContext.BaseDirectory, "platform-tools", "adb.exe");
-        var adb = File.Exists(bundledAdb) ? bundledAdb : "adb.exe";
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
         try
         {
             do
             {
-                var mappings = await RunAdb(adb, stoppingToken, "reverse", "--list");
-                if (mappings is not null && !HasMapping(mappings))
-                    await RunAdb(adb, stoppingToken, "reverse", Port, Port);
+                var adb = File.Exists(bundledAdb) ? bundledAdb : "adb.exe";
+                try
+                {
+                    var mappings = await RunAdb(adb, stoppingToken, "reverse", "--list");
+                    Warning = null;
+                    if (mappings is not null && !HasMapping(mappings))
+                        await RunAdb(adb, stoppingToken, "reverse", Port, Port);
+                }
+                catch (Win32Exception ex) when (ex.NativeErrorCode is 2 or 3)
+                {
+                    if (Warning is null)
+                    {
+                        Warning = "No se encontró ADB. Coloca platform-tools junto a PhoneBox.exe. Se volverá a intentar automáticamente.";
+                        logger.LogWarning("{Warning}", Warning);
+                    }
+                }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (Win32Exception ex) when (ex.NativeErrorCode is 2 or 3)
-        {
-            Warning = "ADB no está instalado. Agrégalo al PATH o coloca platform-tools junto a PhoneBox.exe y reinicia.";
-            logger.LogWarning("{Warning}", Warning);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }

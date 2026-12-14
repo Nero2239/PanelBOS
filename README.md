@@ -45,7 +45,7 @@ Habilita **Depuración USB** en las opciones para desarrolladores y acepta la cl
 
 ## Emparejar por USB
 
-1. Instala Android SDK Platform-Tools en el PATH de Windows o coloca la carpeta completa `platform-tools` junto a `PhoneBox.exe`.
+1. Coloca la carpeta completa `platform-tools` junto a `PhoneBox.exe` o instala Android SDK Platform-Tools en el PATH de Windows. Para el inicio automático, usa una de esas ubicaciones en vez de agregar ADB solo al PATH de una sesión de PowerShell. Si ADB falta al arrancar, PhoneBox vuelve a buscarlo. Copiar la carpeta junto al EXE permite recuperar el enlace con el proceso abierto.
 2. Inicia Stream Deck, conecta un solo teléfono con un cable de datos y autoriza la PC en la pantalla del Android. Stream Deck detecta el dispositivo autorizado y prepara automáticamente el enlace USB.
 3. En el primer uso, pulsa **Generar código** en el editor. En Android abre **Ajustes**, escribe los seis dígitos y pulsa **Emparejar**.
 4. Al retirar y volver a conectar el cable, el enlace se restablece automáticamente con la misma PC mientras Stream Deck siga abierto. Si no conecta, usa `adb -d get-state` para confirmar que Windows detecta el teléfono autorizado.
