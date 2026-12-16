@@ -3,14 +3,29 @@ namespace PhoneBox;
 // Editor nativo. Trabaja sobre una copia de los perfiles y la aplica al pulsar Guardar.
 sealed class EditorForm : Form
 {
-    static readonly string[] ProfileNames = ["Escritorio", "OBS", "Discord", "Spotify"];
+    static readonly string[] ProfileNames = ["Escritorio", "OBS", "Discord", "Spotify", "Accesos rápidos"];
     static readonly Dictionary<string, string> IconNames = new()
     {
-        ["minus"] = "Menos", ["plus"] = "Más", ["speaker"] = "Altavoz", ["globe"] = "Globo", ["folder"] = "Carpeta",
-        ["obs"] = "OBS", ["layers"] = "Capas", ["mic"] = "Micrófono", ["record"] = "Grabación", ["bolt"] = "Rayo",
-        ["star"] = "Estrella", ["play"] = "Reproducir", ["discord"] = "Discord", ["headphones"] = "Auriculares",
-        ["camera"] = "Cámara", ["hangup"] = "Colgar", ["spotify"] = "Spotify", ["back"] = "Anterior",
-        ["next"] = "Siguiente", ["pause"] = "Pausa"
+        ["minus"] = "Menos",
+        ["plus"] = "Más",
+        ["speaker"] = "Altavoz",
+        ["globe"] = "Globo",
+        ["folder"] = "Carpeta",
+        ["obs"] = "OBS",
+        ["layers"] = "Capas",
+        ["mic"] = "Micrófono",
+        ["record"] = "Grabación",
+        ["bolt"] = "Rayo",
+        ["star"] = "Estrella",
+        ["play"] = "Reproducir",
+        ["discord"] = "Discord",
+        ["headphones"] = "Auriculares",
+        ["camera"] = "Cámara",
+        ["hangup"] = "Colgar",
+        ["spotify"] = "Spotify",
+        ["back"] = "Anterior",
+        ["next"] = "Siguiente",
+        ["pause"] = "Pausa", ["shuffle"] = "Aleatorio", ["repeat"] = "Repetir"
     };
 
     sealed record Choice(string Value, string Text)
@@ -20,10 +35,10 @@ sealed class EditorForm : Form
 
     readonly Controller controller;
     readonly Pairing pairing;
-    readonly ComboBox profile = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
-    readonly TableLayoutPanel canvas = new() { Dock = DockStyle.Fill, ColumnCount = 2, AutoScroll = true, Padding = new Padding(4) };
+    readonly ComboBox profile = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220, AccessibleName = "Perfil" };
     readonly Dictionary<string, EditorTheme.Tile> tiles = new(StringComparer.Ordinal);
-    readonly TableLayoutPanel details = new() { Dock = DockStyle.Fill, AutoScroll = true, ColumnCount = 2 };
+    readonly Panel fields = new() { AutoScroll = true, BackColor = EditorTheme.Panel };
+    readonly TableLayoutPanel details = new() { AutoSize = true, Dock = DockStyle.Top, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2 };
     readonly Label status = new() { Dock = DockStyle.Bottom, AutoEllipsis = true, Height = 30, Padding = new Padding(10, 6, 10, 0) };
     readonly Label obsStatus = new() { AutoSize = true };
     readonly Label adbStatus = new() { AutoSize = true, MaximumSize = new Size(640, 0) };
@@ -41,18 +56,26 @@ sealed class EditorForm : Form
     {
         this.controller = controller;
         this.pairing = pairing;
+        mic = microphone;
         draft = controller.Config;
         Text = "Stream Deck · Editor";
+        Font = new Font("Segoe UI", 9.75f);
         Icon = TrayContext.AppIcon(SystemInformation.IconSize);
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(900, 580);
-        MinimumSize = new Size(830, 540);
+        Size = new Size(1340, 760);
+        MinimumSize = new Size(1150, 680);
         BackColor = EditorTheme.Deep;
         ForeColor = EditorTheme.Ice;
         StartPosition = FormStartPosition.CenterScreen;
 
-        add = MakeButton("Nuevo", AddButton);
+        add = MakeButton("Agregar acción", () => AddButton("hotkey"));
+        ((EditorTheme.Tile)add).Dashed = true;
+        ((EditorTheme.Tile)add).Compact = false;
+        previous = MakeButton("‹", () => TurnPage(-1));
+        next = MakeButton("›", () => TurnPage(1));
+        previous.AccessibleName = "Página anterior";
+        next.AccessibleName = "Página siguiente";
         remove = MakeButton("Eliminar", RemoveButton);
         up = MakeButton("Subir", () => Reorder(-1));
         down = MakeButton("Bajar", () => Reorder(1));
@@ -60,69 +83,207 @@ sealed class EditorForm : Form
         discard = MakeButton("Descartar cambios", Discard);
         save = MakeButton("Guardar y sincronizar", async () => await SaveProfiles());
 
-        var tabs = new TabControl { Dock = DockStyle.Fill };
-        tabs.TabPages.Add(ButtonsPage());
-        tabs.TabPages.Add(PhonePage());
-        tabs.TabPages.Add(ObsPage());
-        tabs.TabPages.Add(WindowsPage());
-        tabs.TabPages.Add(new MicrophonePage(microphone));
-        var heading = new EditorTheme.Header
-        {
-            Dock = DockStyle.Top, Height = 52, Padding = new Padding(15, 0, 0, 0),
-            Text = "Stream Deck   ·   Editor de Windows   ·   USB", TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font(Font.FontFamily, 14, FontStyle.Bold), ForeColor = EditorTheme.Ice
-        };
-        Controls.Add(tabs);
-        Controls.Add(status);
-        Controls.Add(heading);
+        ((EditorTheme.Tile)save).Green = true;
+        BuildPages();
         EditorTheme.Apply(this);
-        EditorTheme.Tabs(tabs);
 
         profile.Items.AddRange(ProfileNames);
-        profile.SelectedIndexChanged += (_, _) => { selected = ""; Reload(); };
+        profile.SelectedIndexChanged += (_, _) =>
+        {
+            selected = "";
+            Reload();
+            Say(Quick ? "Accesos rápidos de Escritorio · Pulsa una acción de la biblioteca para añadirla o seleccionarla."
+                : "Selecciona una acción para editarla. Usa Probar para ejecutarla.");
+        };
         countdown.Tick += async (_, _) => await TestTick();
         refresh.Tick += (_, _) => ShowStatus();
         FormClosing += HideOnClose;
         profile.SelectedIndex = 0;
         ShowStatus();
         refresh.Start();
-        Say("Los cambios llegan al teléfono al pulsar Guardar. Puedes cerrar el editor y seguir usando el panel.");
+        Say("Selecciona una acción para editarla. Usa Probar para ejecutarla.");
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { countdown.Dispose(); refresh.Dispose(); }
+        if (disposing) { countdown.Dispose(); refresh.Dispose(); icons.Dispose(); }
         base.Dispose(disposing);
     }
 
     // ---- Pestañas
 
-    TabPage ButtonsPage()
+    readonly EditorTheme.Surface header = new() { Header = true };
+    readonly EditorTheme.Surface capsule = new() { Capsule = true, Title = "Nozomi" };
+    readonly EditorTheme.Surface board = new() { Grid = true, Title = "Lienzo de acciones" };
+    readonly EditorTheme.Surface inspector = new() { Title = "Inspector de acción" };
+    readonly EditorTheme.Surface library = new() { Title = "Biblioteca de acciones" };
+    readonly Panel host = new();
+    readonly Panel catalogBar = new() { AutoScroll = true, BackColor = Color.Transparent };
+    readonly EditorTheme.Tile preview = new() { Compact = true, Preview = true, TabStop = false, Cursor = Cursors.Default };
+    readonly EditorIcons icons = new();
+    readonly List<EditorTheme.Tile> nav = [], categories = [];
+    readonly Label profileTitle = new() { Text = "Perfil", BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft };
+    readonly Label pageNumber = new() { TextAlign = ContentAlignment.MiddleCenter, BackColor = Color.Transparent };
+    readonly Label micState = new() { BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter };
+    readonly UsbMicrophone mic;
+    readonly Button previous, next;
+    int category, pageIndex;
+    int U(int value) => (int)Math.Round(value * DeviceDpi / 96d);
+
+    void BuildPages()
     {
-        var page = new TabPage("Botones y atajos") { Padding = new Padding(8) };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3 };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var top = Row(new Label { Text = "Perfil", AutoSize = true, Margin = new Padding(3, 8, 6, 0) }, profile);
-        layout.Controls.Add(top, 0, 0);
-        layout.SetColumnSpan(top, 2);
-        canvas.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        canvas.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        layout.Controls.Add(canvas, 0, 1);
-        layout.Controls.Add(details, 1, 1);
-        layout.Controls.Add(Row(add, remove, up, down), 0, 2);
-        var commands = Row(save, discard, test);
-        commands.FlowDirection = FlowDirection.RightToLeft;
-        commands.Dock = DockStyle.Fill;
-        layout.Controls.Add(commands, 1, 2);
-        page.Controls.Add(layout);
+        Panel[] pages = [ButtonsPage(), PhonePage(), ObsPage(), new MicrophonePage(mic), WindowsPage()];
+        foreach (var page in pages)
+        {
+            var body = page;
+            body.Dock = DockStyle.Fill;
+            host.Controls.Add(body);
+            body.Visible = nav.Count == 0;
+
+            var tab = (EditorTheme.Tile)MakeButton(page.Text, () =>
+            {
+                for (int i = 0; i < nav.Count; i++)
+                {
+                    host.Controls[i]!.Visible = host.Controls[i] == body;
+                    nav[i].Selected = host.Controls[i] == body;
+                    nav[i].Invalidate();
+                }
+            });
+            tab.Selected = nav.Count == 0;
+            nav.Add(tab);
+            header.Controls.Add(tab);
+        }
+        Controls.AddRange([header, host, status]);
+        Resize += (_, _) => Arrange();
+        Shown += (_, _) => Arrange();
+        VisibleChanged += (_, _) => { if (Visible) ShowStatus(); };
+        Arrange();
+    }
+
+    void Arrange()
+    {
+        int w = ClientSize.Width - U(20);
+        header.SetBounds(U(10), U(6), w, U(80));
+        host.SetBounds(U(10), U(94), w, ClientSize.Height - U(122));
+        int start = Math.Min(U(440), w - U(760));
+        int width = (w - start - U(14)) / 5;
+        for (int i = 0; i < nav.Count; i++)
+            nav[i].SetBounds(start + i * width, U(19), width - U(7), U(42));
+        var left = Math.Clamp(w * 23 / 100, U(220), U(310));
+        int right = Math.Max(U(326), w / 4);
+        int gap = U(10), height = host.Height - U(160);
+        capsule.SetBounds(0, 0, left, host.Height);
+        board.SetBounds(left + gap, 0, w - left - right - 2 * gap, height);
+        inspector.SetBounds(w - right, 0, right, height);
+        library.SetBounds(left + gap, height + gap, w - left - gap, host.Height - height - gap);
+        profileTitle.Visible = board.Width > U(545);
+        profileTitle.SetBounds(board.Width - U(335), U(5), U(43), U(27));
+        profile.SetBounds(board.Width - U(292), U(7), U(150), U(25));
+        previous.SetBounds(board.Width - U(132), U(4), U(36), U(30));
+        pageNumber.SetBounds(board.Width - U(96), U(4), U(50), U(30));
+        next.SetBounds(board.Width - U(46), U(4), U(36), U(30));
+        preview.SetBounds(U(12), U(42), right - U(24), U(48));
+        fields.SetBounds(U(13), U(96), right - U(26), height - U(255));
+        int small = (right - U(24)) / 3;
+        int y = height - U(155);
+        up.SetBounds(U(12), y, small, U(34));
+        down.SetBounds(U(12) + small, y, small, U(34));
+        remove.SetBounds(U(12) + small * 2, y, small, U(34));
+        test.SetBounds(U(12), y + U(35), small, U(34));
+        discard.SetBounds(U(12) + small, y + U(35), small * 2, U(34));
+        micState.SetBounds(U(12), y + U(70), right - U(24), U(26));
+        save.SetBounds(U(12), height - U(56), right - U(24), U(45));
+        for (int i = 0; i < categories.Count; i++)
+            categories[i].SetBounds(U(12 + i * 117), U(39), U(114), U(33));
+        catalogBar.SetBounds(U(12), U(75), library.Width - U(24), library.Height - U(84));
+        ArrangeTiles();
+    }
+
+    void ArrangeTiles()
+    {
+        int gap = U(12);
+        int side = Math.Min((board.Width - U(65)) / 4, (board.Height - U(81)) / 3);
+        int x = (board.Width - 4 * side - 3 * gap) / 2;
+        int y = U(37) + (board.Height - U(37) - 3 * side - 2 * gap) / 2;
+        int i = 0;
+        board.FirstSlot = new Rectangle(x, y, side, side);
+        board.SlotGap = gap;
+        board.Invalidate();
+        foreach (var tile in tiles.Values.Cast<Button>().Append(add))
+        {
+            tile.SetBounds(x + i % 4 * (side + gap), y + i / 4 * (side + gap), side, side);
+            i++;
+        }
+        int width = Math.Max(U(165), catalogBar.ClientSize.Width / Math.Max(1, catalogBar.Controls.Count));
+        for (int j = 0; j < catalogBar.Controls.Count; j++)
+            catalogBar.Controls[j]!.SetBounds(j * width, 0, width - U(6), U(width * catalogBar.Controls.Count > catalogBar.Width ? 46 : 62));
+    }
+
+    Panel ButtonsPage()
+    {
+        var page = new Panel { Text = "Botones y atajos" };
+        var surface = new Panel { Dock = DockStyle.Fill, BackColor = EditorTheme.Deep };
+        surface.Controls.AddRange([capsule, board, inspector, library]);
+        page.Controls.Add(surface);
+        board.Controls.AddRange([profileTitle, profile, previous, pageNumber, next, add]);
+        fields.Controls.Add(details);
+        inspector.Controls.AddRange([preview, fields, up, down, remove, test, discard, save, micState]);
+        library.Controls.Add(catalogBar);
+        foreach (string label in new[] { "Sistema", "Audio", "OBS", "Discord", "Spotify" })
+        {
+            int index = categories.Count;
+            var tab = (EditorTheme.Tile)MakeButton(label, () => { category = index; Library(); ArrangeTiles(); });
+            categories.Add(tab);
+            library.Controls.Add(tab);
+        }
         return page;
     }
 
-    TabPage PhonePage()
+    void Library()
+    {
+        foreach (var tab in categories)
+        {
+            tab.Selected = categories[category] == tab;
+            tab.Invalidate();
+        }
+        catalogBar.AutoScrollPosition = Point.Empty;
+        foreach (Control child in catalogBar.Controls.Cast<Control>().ToArray()) child.Dispose();
+        void Entry(PanelButton item, Action select)
+        {
+            var tile = (EditorTheme.Tile)MakeButton(item.Name, select);
+            tile.Shelf = true;
+            tile.ActionItem = item;
+            tile.Artwork = icons.Get(item);
+            catalogBar.Controls.Add(tile);
+        }
+        if (category == 0)
+        {
+            if (!Quick) Entry(WhatsApp, () =>
+            {
+                profile.SelectedIndex = 0;
+                selected = WhatsApp.Id;
+                Reload();
+            });
+            if (Quick) foreach (var tool in Settings.Tools) Entry(tool, () => Link(tool));
+            Entry(new("", "Abrir programa", "folder", "open", ""), () => AddButton("open"));
+            Entry(new("", "Enviar atajo", "bolt", "hotkey", ""), () => AddButton("hotkey"));
+        }
+        var source = category switch { 2 => draft.Obs, 3 => draft.Discord, 4 => draft.Spotify, _ => draft.Desktop };
+        foreach (var item in source.Where(b => (Quick || !b.IsCustom) &&
+            (category >= 2 || (category == 0 ? b.Action == "open" : b.Action != "open"))))
+        {
+            Entry(item, () =>
+            {
+                if (Quick) { Link(item); return; }
+                profile.SelectedIndex = Math.Max(0, category - 1);
+                if (item.Hidden) SetButtons(Buttons.Select(b => b.Id == item.Id ? b with { Hidden = false } : b).ToArray());
+                selected = item.Id;
+                Reload();
+            });
+        }
+    }
+
+    Panel PhonePage()
     {
         var code = new TextBox { ReadOnly = true, Width = 160, Font = new Font(FontFamily.GenericMonospace, 18) };
         var expires = new Label { AutoSize = true, Text = "Cada código sirve para un enlace y vence en cinco minutos." };
@@ -148,7 +309,7 @@ sealed class EditorForm : Form
             adbStatus, Row(generate, revoke), Row(code, copy), expires, demo);
     }
 
-    TabPage ObsPage()
+    Panel ObsPage()
     {
         var port = new NumericUpDown { Minimum = 1, Maximum = 65535, Value = Math.Clamp(draft.ObsPort, 1, 65535), Width = 100 };
         var password = new TextBox { UseSystemPasswordChar = true, MaxLength = 256, Width = 260, Text = draft.ObsPassword };
@@ -172,7 +333,7 @@ sealed class EditorForm : Form
             new Label { AutoSize = true, Text = "Habilita el servidor WebSocket en Herramientas de OBS." });
     }
 
-    TabPage WindowsPage()
+    Panel WindowsPage()
     {
         var start = new CheckBox { AutoSize = true, Text = "Iniciar con Windows" };
         void Update(object? sender, EventArgs args)
@@ -199,13 +360,16 @@ sealed class EditorForm : Form
             new Label { AutoSize = true, Text = "Stream Deck se ejecuta en la bandeja. Usa Salir en su menú para detenerlo." });
     }
 
-    static TabPage Page(string title, params Control[] controls)
+    static Panel Page(string title, params Control[] controls)
     {
-        var page = new TabPage(title);
+        var page = new Panel { Text = title };
         var flow = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false,
-            AutoScroll = true, Padding = new Padding(16)
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoScroll = true,
+            Padding = new Padding(16)
         };
         foreach (var control in controls)
         {
@@ -225,21 +389,32 @@ sealed class EditorForm : Form
 
     static Button MakeButton(string text, Action click)
     {
-        var button = new Button
-        {
-            Text = text, AutoSize = true, Padding = new Padding(6, 2, 6, 2), FlatStyle = FlatStyle.Flat,
-            BackColor = Color.FromArgb(41, 90, 123), ForeColor = EditorTheme.Ice
-        };
-        button.FlatAppearance.BorderColor = Color.FromArgb(122, 183, 208);
+        var button = new EditorTheme.Tile { Compact = true, Text = text, Width = Math.Max(124, TextRenderer.MeasureText(text, SystemFonts.MessageBoxFont).Width + 50), Height = 36 };
         button.Click += (_, _) => click();
         return button;
     }
 
     // ---- Borrador y lista
 
+    int Limit => profile.SelectedIndex == 3 ? 50 : 48;
+    bool Quick => profile.SelectedIndex == 4;
+    bool Linked => Quick && draft.QuickAccess.Any(b => b.Id == selected && b.Action == "reference");
+
+    void Link(PanelButton item)
+    {
+        if (!draft.QuickAccess.Any(b => b.Id == item.Id))
+        {
+            if (Buttons.Length >= 48) { Say("Máximo de 48 accesos rápidos."); return; }
+            draft = draft with { QuickAccess = [.. draft.QuickAccess, Settings.Reference(item.Id)] };
+            dirty = true;
+        }
+        selected = item.Id;
+        Reload();
+    }
+
     PanelButton[] Buttons
     {
-        get => profile.SelectedIndex switch { 1 => draft.Obs, 2 => draft.Discord, 3 => draft.Spotify, _ => draft.Desktop };
+        get => profile.SelectedIndex switch { 1 => draft.Obs, 2 => draft.Discord, 3 => draft.Spotify, 4 => draft.QuickButtons(), _ => draft.Desktop };
     }
 
     void SetButtons(PanelButton[] buttons)
@@ -249,61 +424,53 @@ sealed class EditorForm : Form
             1 => draft with { Obs = buttons },
             2 => draft with { Discord = buttons },
             3 => draft with { Spotify = buttons },
+            4 => draft with { QuickAccess = buttons.Select(b => draft.QuickAccess.FirstOrDefault(
+                q => q.Id == b.Id && q.Action == "reference") ?? b).ToArray() },
             _ => draft with { Desktop = buttons }
         };
         dirty = true;
     }
 
-    PanelButton? Current => Buttons.FirstOrDefault(button => button.Id == selected);
+    static readonly PanelButton WhatsApp = new("android-whatsapp", "WhatsApp", "whatsapp", "android-whatsapp", "");
+    bool LocalCard => profile.SelectedIndex == 0 && selected == WhatsApp.Id;
+    PanelButton? Current => LocalCard ? WhatsApp : Buttons.FirstOrDefault(button => button.Id == selected);
+
+    PanelButton[] Ordered()
+    {
+        var actions = Buttons.Where(b => Quick || !b.Hidden).ToList();
+        if (profile.SelectedIndex == 0 && draft.WhatsAppVisible)
+            actions.Insert(Math.Clamp(draft.WhatsAppPosition, 0, actions.Count), WhatsApp);
+        return actions.ToArray();
+    }
 
     void Change(Func<PanelButton, PanelButton> edit)
     {
         SetButtons(Buttons.Select(button => button.Id == selected ? edit(button) : button).ToArray());
         if (Current is { } current && tiles.TryGetValue(current.Id, out var tile))
         {
-            tile.Text = current.Name;
-            tile.AccessibleName = current.Name;
-            tile.Caption = IconNames.GetValueOrDefault(current.Icon, current.Icon);
-            tile.Invalidate();
+            PaintItem(tile, current);
+            PaintItem(preview, current);
         }
         UpdateCommands();
     }
 
-    // Mismos grupos y orden que el panel del teléfono.
-    static string Group(string action) => action switch
-    {
-        _ when action.StartsWith("spotify-", StringComparison.Ordinal) => "Reproducción",
-        "open" => "Programas",
-        "hotkey" => "Atajos",
-        "scene" => "Escenas",
-        "mic" or "record" => "Micrófono y grabación",
-        "discord-sound" => "Sonidos",
-        _ when action.StartsWith("discord-", StringComparison.Ordinal) => "Llamada",
-        _ => "Volumen"
-    };
-
     void Reload()
     {
-        canvas.SuspendLayout();
-        foreach (var control in canvas.Controls.Cast<Control>().ToArray()) control.Dispose();
+        board.SuspendLayout();
+        foreach (var old in tiles.Values) old.Dispose();
         tiles.Clear();
-        canvas.Controls.Clear();
-        canvas.RowStyles.Clear();
-        var ordered = Buttons.GroupBy(button => Group(button.Action)).SelectMany(group => group).ToArray();
-        if (!ordered.Any(button => button.Id == selected)) selected = ordered.FirstOrDefault()?.Id ?? "";
-        var rows = (ordered.Length + 1) / 2;
-        canvas.RowCount = rows + 1;
-        for (var index = 0; index < rows; index++)
-            canvas.RowStyles.Add(new RowStyle(SizeType.Absolute, 65));
-        for (var index = 0; index < ordered.Length; index++)
+        var ordered = Ordered();
+        int index = Array.FindIndex(ordered, b => b.Id == selected);
+        if (index < 0 && !LocalCard) selected = ordered.FirstOrDefault()?.Id ?? "";
+        pageIndex = Math.Max(0, index) / 12;
+        int pages = Math.Max(1, (ordered.Length + 11) / 12);
+        pageNumber.Text = $"{pageIndex + 1} / {pages}";
+        previous.Enabled = pageIndex > 0;
+        next.Enabled = pageIndex + 1 < pages;
+        foreach (var button in ordered.Skip(pageIndex * 12).Take(12))
         {
-            var button = ordered[index];
-            var tile = new EditorTheme.Tile
-            {
-                Dock = DockStyle.Fill, Margin = new Padding(4), Text = button.Name,
-                Caption = IconNames.GetValueOrDefault(button.Icon, button.Icon),
-                AccessibleName = button.Name, Selected = button.Id == selected
-            };
+            var tile = new EditorTheme.Tile { AccessibleName = button.Name, Selected = button.Id == selected };
+            PaintItem(tile, button);
             tile.Click += (_, _) =>
             {
                 selected = button.Id;
@@ -315,44 +482,87 @@ sealed class EditorForm : Form
                 ShowDetails();
             };
             tiles.Add(button.Id, tile);
-            canvas.Controls.Add(tile, index % 2, index / 2);
+            board.Controls.Add(tile);
         }
-        canvas.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var space = new Panel { Dock = DockStyle.Fill };
-        canvas.Controls.Add(space, 0, rows);
-        canvas.SetColumnSpan(space, 2);
-        canvas.ResumeLayout();
+        add.Visible = tiles.Count < 12 && Buttons.Length < Limit;
+        Library();
+        ArrangeTiles();
+        board.ResumeLayout();
         ShowDetails();
+    }
+
+    void TurnPage(int delta)
+    {
+        var list = Ordered();
+        int index = (pageIndex + delta) * 12;
+        if (index < 0 || index >= list.Length) return;
+        selected = list[index].Id;
+        Reload();
+    }
+
+    void PaintItem(EditorTheme.Tile tile, PanelButton item)
+    {
+        tile.ActionItem = item;
+        tile.Text = tile.AccessibleName = item.Name;
+        tile.Artwork = icons.Get(item);
+        tile.Invalidate();
     }
 
     void UpdateCommands()
     {
         var current = Current;
-        var group = current is null ? Array.Empty<PanelButton>() : Buttons.Where(button => Group(button.Action) == Group(current.Action)).ToArray();
+        var group = Ordered();
         var position = current is null ? -1 : Array.FindIndex(group, button => button.Id == current.Id);
-        add.Enabled = Buttons.Length < 48;
-        remove.Enabled = current?.IsCustom == true;
+        add.Enabled = Buttons.Length < Limit;
+        remove.Text = Linked ? "Quitar" : current?.IsCustom == true ? "Eliminar" : "Ocultar";
+        remove.Enabled = current is not null && !LocalCard;
         up.Enabled = position > 0;
         down.Enabled = position >= 0 && position < group.Length - 1;
-        test.Enabled = testing is null && current is not null && current.Action is not ("record" or "discord-leave");
+        test.Enabled = testing is null && current is not null && current.Action is not ("record" or "discord-leave" or "system-sleep");
+        if (LocalCard)
+        {
+            up.Enabled = draft.WhatsAppVisible && draft.WhatsAppPosition > 0;
+            down.Enabled = draft.WhatsAppVisible && position < group.Length - 1;
+            test.Enabled = false;
+        }
         save.Enabled = discard.Enabled = dirty;
     }
 
-    void AddButton()
+    void AddButton(string action)
     {
-        var button = new PanelButton("custom-" + Guid.NewGuid().ToString("N"), "Nuevo botón", "bolt", "hotkey", "")
-            { Mode = "global" };
+        if (Buttons.Length >= Limit) { Say($"El perfil ya tiene {Limit} botones."); return; }
+        var button = new PanelButton("custom-" + Guid.NewGuid().ToString("N"), "Nuevo botón", "bolt", action, "")
+        { Mode = action == "hotkey" ? "global" : "" };
         SetButtons([.. Buttons, button]);
         selected = button.Id;
         Reload();
     }
 
+    void AdjustLocalSlot(PanelButton removing)
+    {
+        if (profile.SelectedIndex != 0 || !draft.WhatsAppVisible) return;
+        var items = Ordered();
+        int slot = Array.IndexOf(items, WhatsApp);
+        if (Array.IndexOf(items, removing) < slot) draft = draft with { WhatsAppPosition = slot - 1 };
+    }
+
     void RemoveButton()
     {
-        if (Current is not { IsCustom: true } current) return;
-        if (MessageBox.Show(this, $"¿Eliminar «{current.Name}»?", "Stream Deck", MessageBoxButtons.YesNo,
+        if (Current is not { } current || LocalCard) return;
+        if (!Quick && !current.IsCustom)
+        {
+            AdjustLocalSlot(current);
+            SetButtons(Buttons.Select(b => b.Id == current.Id ? b with { Hidden = true } : b).ToArray());
+            selected = "";
+            Reload();
+            Say("Oculto. Para recuperarlo, selecciónalo en la biblioteca.");
+            return;
+        }
+        if (MessageBox.Show(this, Linked ? $"¿Quitar el acceso a «{current.Name}»?" : $"¿Eliminar «{current.Name}»?", "Stream Deck", MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question) != DialogResult.Yes) return;
+        AdjustLocalSlot(current);
         SetButtons(Buttons.Where(button => button.Id != current.Id).ToArray());
+        if (!Quick) draft = draft with { QuickAccess = draft.QuickAccess.Where(q => q.Id != current.Id).ToArray() };
         selected = "";
         Reload();
     }
@@ -360,14 +570,14 @@ sealed class EditorForm : Form
     void Reorder(int step)
     {
         if (Current is not { } current) return;
-        var buttons = Buttons.ToArray();
-        var group = buttons.Where(button => Group(button.Action) == Group(current.Action)).ToList();
-        var other = group.FindIndex(button => button.Id == current.Id) + step;
-        if (other < 0 || other >= group.Count) return;
-        var from = Array.FindIndex(buttons, button => button.Id == current.Id);
-        var to = Array.FindIndex(buttons, button => button.Id == group[other].Id);
-        (buttons[from], buttons[to]) = (buttons[to], buttons[from]);
-        SetButtons(buttons);
+        var ordered = Ordered();
+        int from = Array.FindIndex(ordered, b => b.Id == current.Id);
+        int to = from + step;
+        if (from < 0 || to < 0 || to >= ordered.Length) return;
+        (ordered[from], ordered[to]) = (ordered[to], ordered[from]);
+        int local = Array.IndexOf(ordered, WhatsApp);
+        if (local >= 0) draft = draft with { WhatsAppPosition = local };
+        SetButtons(ordered.Where(b => b != WhatsApp).Concat(Buttons.Where(b => !Quick && b.Hidden)).ToArray());
         Reload();
     }
 
@@ -375,6 +585,7 @@ sealed class EditorForm : Form
 
     void ShowDetails()
     {
+        fields.AutoScrollPosition = Point.Empty;
         details.SuspendLayout();
         foreach (var control in details.Controls.Cast<Control>().ToArray()) control.Dispose();
         details.Controls.Clear();
@@ -383,13 +594,40 @@ sealed class EditorForm : Form
         details.RowCount = 0;
         details.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         details.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        if (Current is { } button)
+        if (LocalCard)
         {
-            var name = new TextBox { Text = button.Name, MaxLength = 32 };
+            PaintItem(preview, WhatsApp);
+            var show = new CheckBox { Text = "Mostrar en Escritorio", Checked = draft.WhatsAppVisible, AutoSize = true };
+            show.CheckedChanged += (_, _) =>
+            {
+                draft = draft with { WhatsAppVisible = show.Checked };
+                dirty = true;
+                BeginInvoke(Reload);
+            };
+            Field("Android", show);
+            Note("Usa Subir o Bajar para cambiar la posición. Los mensajes y contactos permanecen en el teléfono.");
+        }
+        else if (Linked && Current is { } source)
+        {
+            PaintItem(preview, source);
+            Note(source.Name + " · Acceso vinculado. Edita la acción en su perfil de origen. Quitar solo elimina el acceso.");
+        }
+        else if (Current is { } button)
+        {
+            PaintItem(preview, button);
+            var name = new TextBox { AccessibleName = "Nombre", Text = button.Name, MaxLength = 32 };
             name.TextChanged += (_, _) => Change(item => item with { Name = name.Text });
             Field("Nombre", name);
-            Field("Icono", Combo(Controller.Icons.Select(key => new Choice(key, IconNames.GetValueOrDefault(key, key))),
-                button.Icon, value => Change(item => item with { Icon = value })));
+            if (!button.IsCustom) Field("Acción", new Label { AutoSize = true, MaximumSize = new Size(U(182), 0), Text = ActionTitle(button), Margin = new Padding(3, 8, 3, 6) });
+            Field("Icono", Combo(Controller.Icons.Select(key => new Choice(key, IconNames.GetValueOrDefault(key, key)))
+                .Prepend(new Choice("", "Automático")), button.ManualIcon ? button.Icon : "",
+                value => Change(item => item with
+                {
+                    ManualIcon = value != "",
+                    Icon = value != "" ? value :
+                    Settings.Default().Desktop.Concat(Settings.Default().Obs).Concat(Settings.Default().Spotify)
+                        .Concat(Settings.Default().Discord).FirstOrDefault(b => b.Id == item.Id)?.Icon ?? "bolt"
+                })));
             if (button.IsCustom)
                 Field("Acción", Combo([new("hotkey", "Enviar atajo"), new("open", "Abrir programa")], button.Action, value =>
                 {
@@ -399,12 +637,30 @@ sealed class EditorForm : Form
                 }));
             ActionFields(button);
         }
-        details.RowCount++;
-        details.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        else
+        {
+            preview.ActionItem = null;
+            preview.Artwork = null;
+            preview.Text = "";
+            Note("Añade un programa o atajo, o pulsa una acción de la biblioteca.");
+        }
         EditorTheme.Apply(details);
-        details.ResumeLayout();
+        details.ResumeLayout(true);
         UpdateCommands();
     }
+
+    static string ActionTitle(PanelButton item) => item.Action switch
+    {
+        "open" => "Abrir programa",
+        "record" => "Grabación de OBS",
+        "scene" => "Cambiar escena",
+        "mic" => "Silenciar fuente",
+        "up" => "Subir volumen",
+        "down" => "Bajar volumen",
+        "mute" => "Silenciar salida",
+        _ => Settings.Default().Discord.Concat(Settings.Default().Spotify).FirstOrDefault(b => b.Id == item.Id)?.Name ?? item.Name
+    };
 
     void ActionFields(PanelButton button)
     {
@@ -462,9 +718,7 @@ sealed class EditorForm : Form
                     Combo(choices, button.Target, value => Change(item => item with { Target = value })));
                 if (found.Length == 0) Note("Pulsa «Actualizar destinos» en la pestaña OBS para ver la lista.");
                 break;
-            default:
-                Note("Este control tiene un destino fijo.");
-                break;
+
         }
     }
 
@@ -503,12 +757,13 @@ sealed class EditorForm : Form
         details.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         details.Controls.Add(new Label { Text = label, AutoSize = true, Margin = new Padding(3, 8, 8, 3) }, 0, row);
         if (control is TextBox or ComboBox) control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        control.Margin = new Padding(3, U(5), 3, U(5));
         details.Controls.Add(control, 1, row);
     }
 
     void Note(string text)
     {
-        var note = new Label { Text = text, AutoSize = true, MaximumSize = new Size(500, 0), ForeColor = SystemColors.GrayText };
+        var note = new Label { Text = text, AutoSize = true, MaximumSize = new Size(U(256), 0), ForeColor = SystemColors.GrayText };
         var row = details.RowCount++;
         details.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         details.Controls.Add(note, 0, row);
@@ -572,18 +827,28 @@ sealed class EditorForm : Form
         try
         {
             save.Enabled = false;
+            host.Enabled = false;
             var next = controller.Config with
             {
-                Desktop = draft.Desktop, Obs = draft.Obs, Discord = draft.Discord, Spotify = draft.Spotify
+                WhatsAppPosition = draft.WhatsAppPosition,
+                WhatsAppVisible = draft.WhatsAppVisible,
+                Desktop = draft.Desktop,
+                Obs = draft.Obs,
+                Discord = draft.Discord,
+                QuickAccess = draft.QuickAccess,
+                Spotify = draft.Spotify
             };
             await controller.Save(next);
             draft = controller.Config;
             dirty = false;
-            Say("Guardado. El teléfono se actualiza solo.");
+            Library();
+            ArrangeTiles();
+            Say(controller.UsbActive ? "Guardado en la PC. El panel recibirá los cambios en su próxima consulta."
+                : "Guardado en la PC. El teléfono se actualizará cuando vuelva a conectarse por USB.");
             return true;
         }
         catch (Exception ex) when (SaveFailure(ex)) { Warn(ex.Message); return false; }
-        finally { UpdateCommands(); }
+        finally { host.Enabled = true; UpdateCommands(); }
     }
 
     void Discard()
@@ -622,6 +887,12 @@ sealed class EditorForm : Form
 
     void ShowStatus()
     {
+        if (!Visible && IsHandleCreated) return;
+        header.Linked = controller.UsbActive;
+        header.Invalidate();
+        capsule.Metrics = controller.State?.System;
+        capsule.Invalidate();
+        micState.Text = mic.Status.Active ? "●  Micrófono USB transmitiendo" : "Micrófono USB inactivo";
         var state = controller.Obs;
         obsStatus.Text = state.Connected ? "OBS conectado · " + (state.Scene ?? "Escena desconocida") : "OBS desconectado";
         adbStatus.Text = UsbConnection.Warning ?? "";

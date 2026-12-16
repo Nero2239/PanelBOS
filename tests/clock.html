@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es" data-mode="demo">
+<meta charset="utf-8">
+<base href="../panel/">
+<title>Probando Reloj</title>
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="whatsapp.css">
+<link rel="stylesheet" href="clock.css">
+<main id="phonebox"></main>
+<script>
+const NativeDate = Date;
+let time = new NativeDate(2026,11,31,23,59,59,900).getTime();
+window.Date = class extends NativeDate {
+  constructor(...args) { super(...(args.length ? args : [time])); }
+};
+Object.defineProperty(window,'localStorage',{value:{getItem:()=>null,setItem:()=>{}}});
+</script>
+<script src="icons.js"></script>
+<script src="panel.js"></script>
+<script src="clock.js"></script>
+<script>
+function check(ok, msg) { if (!ok) throw Error(msg); }
+function box(id) { return $(id).getBoundingClientRect(); }
+$('clock-tab').click();
+check($('local-clock').textContent==='23:59','formato');
+time+=100;
+setTimeout(() => {
+  check($('local-clock').textContent==='00:00' && $('local-date').textContent.includes('ene'),'medianoche');
+  time+=7200000;
+  document.dispatchEvent(new Event('visibilitychange'));
+  check($('local-clock').textContent==='02:00','regreso');
+  check(box('clock-mascot').bottom < box('local-clock').top,'piernas');
+  check(box('settings').right<=innerWidth && box('clock-mic').bottom<=innerHeight,'límites '+[innerWidth,innerHeight,box('settings').right,box('clock-mic').bottom]);
+  check($('clock-tab').getAttribute('aria-pressed')==='true','selección');
+  check(!$('clock-mic').disabled,'micrófono');
+  setLink('offline');
+  check($('now-title').textContent==='PC desconectada','estado');
+  check([...$('standby').querySelectorAll('button,input')].every(b=>b.disabled),'controles desconectados');
+  for (const profile of ['obs','discord','spotify','desktop']) {
+    $(profile+'-tab').click();
+    check($('standby').hidden && prefs.profile===profile,'perfil '+profile);
+  }
+  document.title='Reloj OK';
+},300);
+</script></html>

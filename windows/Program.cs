@@ -4,13 +4,16 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using PhoneBox;
 
 // El puerto 43171 solo sirve la demostración. La API de configuración existe únicamente para las pruebas.
-const int usbPort = 43170, localPort = 43171;
+
+// El panel real descarta su vínculo si el servidor de pruebas le responde 401.
+var testApi = Environment.GetEnvironmentVariable("PHONEBOX_TEST_API") == "1";
+var localPort = testApi ? 43173 : 43171;
+var usbPort = testApi ? 43172 : 43170;
 var localUrl = $"http://127.0.0.1:{localPort}";
 var headless = args.Contains("--no-editor");
 var fromStartup = args.Contains("--startup");
-var testApi = Environment.GetEnvironmentVariable("PHONEBOX_TEST_API") == "1";
-using var openRequested = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\PhoneBox.OpenEditor");
-using var instance = new Mutex(true, "Local\\PhoneBox", out var ownsInstance);
+using var openRequested = new EventWaitHandle(false, EventResetMode.AutoReset, testApi ? "Local\\PhoneBox.TestEditor" : "Local\\PhoneBox.OpenEditor");
+using var instance = new Mutex(true, testApi ? "Local\\PhoneBox.Test" : "Local\\PhoneBox", out var ownsInstance);
 if (!ownsInstance)
 {
     if (!headless && !fromStartup) openRequested.Set();
@@ -18,6 +21,7 @@ if (!ownsInstance)
 }
 var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneBox");
 var overrideDirectory = Environment.GetEnvironmentVariable("PHONEBOX_DATA_DIR");
+if (testApi && string.IsNullOrWhiteSpace(overrideDirectory)) throw new InvalidOperationException("Se necesita un directorio de prueba separado.");
 var store = new LocalStore(string.IsNullOrWhiteSpace(overrideDirectory) ? directory : overrideDirectory);
 // Copia única de los perfiles anteriores antes de que esta versión escriba sobre ellos.
 store.Backup("profiles.json", "profiles.antes-0.2.json");
@@ -34,7 +38,7 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Listen(IPAddress.Loopback, localPort, listen => listen.Protocols = HttpProtocols.Http1);
 });
 builder.Services.AddSingleton(store);
-builder.Services.AddHostedService<UsbConnection>();
+if (!testApi) builder.Services.AddHostedService<UsbConnection>();
 builder.Services.AddSingleton<WindowsSystem>();
 builder.Services.AddSingleton<UsbMicrophone>();
 builder.Services.AddSingleton<ObsClient>();
@@ -84,12 +88,13 @@ app.Use(async (context, next) =>
                 return;
             }
             context.Items["token"] = header[7..];
+            if (request.Path == "/api/state") controller.PanelRequested();
         }
     }
     await next(context);
 });
 
-app.MapGet("/panel/{file}", (string file) => file is "demo.html" or "panel.js" or "panel.css" or "nozomi.png" or "icons.js"
+app.MapGet("/panel/{file}", (string file) => file is "demo.html" or "panel.js" or "panel.css" or "clock.js" or "clock.css" or "nozomi-clock.png" or "nozomi.png" or "Nozomi_Saludo.webp" or "icons.js"
     ? Asset("panel/" + file) : Results.NotFound());
 if (testApi)
 {
@@ -138,6 +143,7 @@ var window = new Thread(() =>
     System.Windows.Forms.Application.EnableVisualStyles();
     System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
     using var tray = new TrayContext(controller, pairing, openRequested, microphone);
+    if (!fromStartup) openRequested.Set();
     System.Windows.Forms.Application.Run(tray);
 });
 window.SetApartmentState(ApartmentState.STA);
@@ -161,7 +167,7 @@ IResult Asset(string name)
         ".html" => "text/html; charset=utf-8",
         ".js" => "text/javascript; charset=utf-8",
         ".css" => "text/css; charset=utf-8",
-        ".png" => "image/png",
+        ".png" => "image/png", ".webp" => "image/webp",
         _ => "application/octet-stream"
     };
     return Results.Stream(stream, type);

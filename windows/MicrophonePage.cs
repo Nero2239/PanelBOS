@@ -1,6 +1,6 @@
 namespace PhoneBox;
 
-sealed class MicrophonePage : TabPage
+sealed class MicrophonePage : Panel
 {
     readonly UsbMicrophone microphone;
     readonly Label link = new() { AutoSize = true };
@@ -13,13 +13,16 @@ sealed class MicrophonePage : TabPage
     readonly CheckBox listen = new() { Text = "Escucha de prueba", AutoSize = true };
     readonly System.Windows.Forms.Timer refresh = new() { Interval = 150 };
 
-    internal MicrophonePage(UsbMicrophone microphone) : base("Micrófono USB")
+    internal MicrophonePage(UsbMicrophone microphone)
     {
-        this.microphone = microphone;
+        Text = "Micrófono USB"; this.microphone = microphone;
         var content = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false,
-            AutoScroll = true, Padding = new Padding(16)
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoScroll = true,
+            Padding = new Padding(16)
         };
         content.Controls.AddRange([
             new Label { AutoSize = true, Text = "En Android, abre Ajustes → Micrófono USB para iniciar." },

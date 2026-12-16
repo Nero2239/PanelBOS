@@ -1,7 +1,7 @@
 package mx.phonebox;
 
-import android.app.Activity;
-import android.content.Intent;
+import androidx.activity.ComponentActivity;
+import mx.phonebox.ui.AeroPanel;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -34,7 +34,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends ComponentActivity {
     private static final String APP_HOST = "phonebox.local";
     private final ExecutorService commands = Executors.newSingleThreadExecutor();
     private final ExecutorService status = Executors.newSingleThreadExecutor();
@@ -43,7 +43,7 @@ public final class MainActivity extends Activity {
     private UsbMicrophone microphone;
     private String pendingMicrophoneToken;
     private boolean resumed;
-    private WhatsAppBridge whatsApp;
+
     private volatile boolean destroyed;
     private boolean trace;
 
@@ -69,8 +69,7 @@ public final class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         microphone = new UsbMicrophone(this::microphoneStatus);
         view.addJavascriptInterface(new Bridge(), "PhoneBoxBridge");
-        whatsApp = new WhatsAppBridge(this, view);
-        view.addJavascriptInterface(whatsApp, "PhoneBoxWhatsApp");
+        view.addJavascriptInterface(new WhatsAppBridge(this), "PhoneBoxWhatsApp");
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView source, WebResourceRequest request) {
                 return true;
@@ -84,21 +83,22 @@ public final class MainActivity extends Activity {
                 if (file == null) return missing();
                 var mime = switch (file) {
                     case "/index.html" -> "text/html";
-                    case "/panel.js", "/icons.js", "/whatsapp.js" -> "text/javascript";
-                    case "/panel.css", "/whatsapp.css" -> "text/css";
-                    case "/nozomi.png" -> "image/png";
+                    case "/aero.js", "/clock.js", "/panel.js", "/icons.js", "/whatsapp.js" -> "text/javascript";
+                    case "/aero.css", "/clock.css", "/panel.css", "/whatsapp.css" -> "text/css";
+                    case "/Nozomi_Saludo.webp" -> "image/webp";
+                    case "/nozomi-clock.png", "/nozomi.png", "/whatsapp.png" -> "image/png";
                     default -> null;
                 };
                 if (mime == null) return missing();
                 try {
-                    return new WebResourceResponse(mime, mime.equals("image/png") ? null : "UTF-8",
+                    return new WebResourceResponse(mime, mime.startsWith("image/") ? null : "UTF-8",
                         getAssets().open(file.substring(1)));
                 } catch (IOException e) {
                     return missing();
                 }
             }
         });
-        setContentView(view);
+        new AeroPanel(this, view).install();
         view.loadUrl("https://" + APP_HOST + "/index.html");
         immersive();
     }
@@ -108,27 +108,42 @@ public final class MainActivity extends Activity {
             java.util.Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(new byte[0]));
     }
 
-    @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request == WhatsAppBridge.PICK_PHONE) whatsApp.contactResult(result, data);
-    }
-
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
-        whatsApp.resume();
     }
 
     @Override protected void onPause() {
         resumed = false;
         microphone.stop();
-        whatsApp.pause();
         super.onPause();
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) immersive();
+    }
+
+    private WhatsAppWebPane pane;
+
+    void showWeb(int headerPx, int leftPx) {
+        if (destroyed || (!resumed && headerPx > 0)) return;
+        if (headerPx > 0 && pane == null) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            microphone.stop();
+            pane = new WhatsAppWebPane(this, Math.min(headerPx, view.getHeight()/3), Math.max(0, Math.min(leftPx, view.getWidth()/3)));
+        } else if (headerPx == 0 && pane != null) {
+            pane.close();
+            pane = null;
+            view.requestFocus();
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+        immersive();
+    }
+
+    @Override protected void onActivityResult(int request, int result, android.content.Intent data) {
+        super.onActivityResult(request, result, data);
+        if (pane != null) pane.onActivityResult(request, result, data);
     }
 
     private void immersive() {
@@ -152,13 +167,14 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (pane != null) pane.close();
         destroyed = true;
         microphone.stop();
         commands.shutdownNow();
         status.shutdownNow();
-        whatsApp.destroy();
         view.removeJavascriptInterface("PhoneBoxWhatsApp");
         view.removeJavascriptInterface("PhoneBoxBridge");
+        view.removeJavascriptInterface("AeroDisplay");
         view.destroy();
         super.onDestroy();
     }
@@ -183,6 +199,10 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] result) {
         super.onRequestPermissionsResult(request, permissions, result);
+        if (request == WhatsAppWebPane.CAMERA_REQUEST) {
+            if (pane != null) pane.cameraResult();
+            return;
+        }
         if (request != RECORD_PERMISSION) return;
         String token = pendingMicrophoneToken;
         pendingMicrophoneToken = null;

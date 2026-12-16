@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es" data-mode="demo">
+<meta charset="utf-8">
+<base href="../panel/">
+<title>Probando Aero</title>
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="whatsapp.css">
+<link rel="stylesheet" href="clock.css">
+<link rel="stylesheet" href="aero.css">
+<main id="phonebox"></main>
+<script>
+Object.defineProperty(window,'localStorage',{value:{getItem:()=>null,setItem:()=>{}}});
+const scenes = [];
+window.AeroDisplay = {update(raw) { scenes.push(JSON.parse(raw)); }};
+window.PhoneBoxWhatsApp = {web() {}};
+</script>
+<script src="icons.js"></script>
+<script src="panel.js"></script>
+<script src="whatsapp.js"></script>
+<script src="clock.js"></script>
+<script src="aero.js"></script>
+<script>
+function scene() {
+  document.dispatchEvent(new Event('visibilitychange'));
+  return scenes[scenes.length-1];
+}
+function check(ok, msg) { if (!ok) throw Error(msg); }
+window.onload=()=>{
+  const dashboard=scene();
+  check(dashboard.motion && dashboard.boxes.capsule && dashboard.levels.cpu===.32, 'cápsula y niveles');
+  check(!dashboard.boxes.fan && dashboard.boxes.disk,'disco');
+  snapshot.system.fanRpm=900;
+  snapshot.system.fanMaxRpm=1800;
+  render();
+  check(scene().levels.fan===.5 && !scene().boxes.disk,'ventilador');
+  for(const tab of ['obs','discord','spotify']) {
+    $(tab+'-tab').click();
+    check(scene().page===tab,tab);
+  }
+  check(scene().boxes.wave && scene().playing,'ondas');
+  snapshot.spotify.status='paused';
+  render();
+  check(!scene().playing,'pausa');
+  $('clock-tab').click();
+  check(scene().boxes.seated && !scene().boxes.capsule,'reloj');
+  $('desktop-tab').click();
+  document.querySelector('.wa-tile').click();
+  check(scene().page==='open','WhatsApp');
+  window.phoneBoxWhatsAppBack();
+  $('microphone-indicator').hidden=false;
+  check(scene().talking,'micrófono');
+  $('animate-nozomi').click();
+  check(!scene().motion && !shellMotion(), 'sin movimiento');
+  document.title='Aero OK';
+};
+function shellMotion() { return $('phonebox').classList.contains('aero-motion'); }
+</script>
+</html>

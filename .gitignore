@@ -7,3 +7,6 @@ dist/
 .build-home/
 *.jks
 *.keystore
+
+**/.kotlin/
+*.hprof

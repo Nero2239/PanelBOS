@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<base href="../panel/">
+<title>Prueba de acceso a WhatsApp</title>
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="whatsapp.css">
+<link rel="stylesheet" href="clock.css">
+<main id="phonebox"></main>
+<script>
+const calls = [];
+window.PhoneBoxWhatsApp = { web(top,left) { calls.push({top,left}); } };
+</script>
+<script src="icons.js"></script>
+<script src="panel.js"></script>
+<script src="whatsapp.js"></script>
+<script src="clock.js"></script>
+<script>
+function check(ok, label) { if (!ok) throw Error(label); }
+const tile = document.querySelector('.wa-tile');
+check(tile && !tile.disabled,'sin USB');
+check(!document.querySelector('#chats-tab,#wa-return,#wa-list'),'sin pestaña ni avisos');
+tile.click();
+check(calls.length===1 && calls[0].top>0,'acceso directo a web');
+check(window.phoneBoxWhatsAppBack() && calls[1].top===0,'volver a Escritorio');
+check(!window.phoneBoxWhatsAppBack(),'sin pantalla intermedia');
+tile.click();
+$('clock-tab').click();
+check(calls.length===4 && !calls[3].top && !$('standby').hidden,'paso a reloj');
+document.title='WhatsApp OK';
+</script></html>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es" data-mode="demo">
+<meta charset="utf-8">
+<base href="../panel/">
+<title>Probando saludo</title>
+<link rel="stylesheet" href="panel.css">
+<main id="phonebox"></main>
+<script>
+Object.defineProperty(window, 'localStorage', {value: {getItem: () => null, setItem: () => {}}});
+</script>
+<script src="icons.js"></script>
+<script src="panel.js"></script>
+<script>
+(async () => {
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const touch = () => document.getElementById('nozomi').click();
+  const wave = () => document.querySelector('.nozomi-wave');
+  const check = (ok, detail) => { if (!ok) throw Error(detail); };
+  let previous;
+  for (let i = 0; i < 2; i++) {
+    touch();
+    await wait(400);
+    const current = wave();
+    check(current && current.naturalWidth && current.offsetWidth, 'WebP invisible');
+    check(current.src !== previous, 'Se reutilizó el saludo anterior');
+    previous = current.src;
+    touch();
+    check(current === wave(), 'Se reinició durante la reproducción');
+    await wait(1850);
+    check(!wave() && getComputedStyle(document.querySelector('.nozomi-art')).visibility === 'visible', 'Sin reposo');
+  }
+  document.getElementById('animate-nozomi').click();
+  touch();
+  await wait(400);
+  check(!wave() && !document.getElementById('mascot-message').hidden, 'Ajuste de animación');
+  document.title = 'Saludo OK';
+})().catch(error => document.title = 'Error ' + error.message);
+</script>
+</html>

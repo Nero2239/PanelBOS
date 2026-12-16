@@ -17,8 +17,8 @@ import uuid
 import wave
 
 ROOT = Path(__file__).resolve().parents[1]
-EDITOR = "127.0.0.1:43171"
-USB = "127.0.0.1:43170"
+EDITOR = "127.0.0.1:43173"
+USB = "127.0.0.1:43172"
 HEADERS = {"Origin": "http://" + EDITOR, "X-PhoneBox-Editor": "1"}
 OBS_PASSWORD = "prueba-local"
 TEST_DIR = ROOT / "dist" / ("smoke-" + uuid.uuid4().hex[:8])
@@ -306,7 +306,7 @@ def main():
         threading.Thread(target=fixture.serve_forever, daemon=True).start()
         process = start(exe)
         try:
-            for path in ("/panel/demo.html", "/panel/panel.js", "/panel/nozomi.png"):
+            for path in ("/panel/demo.html", "/panel/panel.js", "/panel/nozomi.png", "/panel/clock.js", "/panel/clock.css", "/panel/nozomi-clock.png"):
                 assert get(EDITOR, path), path
             assert send(USB, "/editor/config")[0] == 404
             assert send(EDITOR, "/")[0] == 404, "El editor HTML ya no debe existir"
@@ -314,7 +314,18 @@ def main():
             assert send(USB, "/api/state")[0] == 401
             config = get(EDITOR, "/editor/config")["config"]
             assert len(config["discord"]) == 7, "El perfil Discord debe aparecer en configuraciones anteriores"
-            assert len(config["spotify"]) == 4, "El perfil Spotify debe aparecer en configuraciones anteriores"
+            assert len(config["spotify"]) == 6, "El perfil Spotify debe aparecer en configuraciones anteriores"
+            assert [item["id"] for item in config["quickAccess"]] == [
+                "discord-open", "discord-mute", "record", "spotify-open", "windows-camera", "system-sleep"]
+            config["quickAccess"] = []
+            assert send(EDITOR, "/editor/config", "PUT", config, HEADERS)[0] == 204
+            assert get(EDITOR, "/editor/config")["config"]["quickAccess"] == []
+            config["quickAccess"] = [
+                {"id": i, "name": "", "icon": "", "target": "", "action": "reference"}
+                for i in ("record", "discord-open", "spotify-toggle", "windows-camera", "files", "up", "mute")]
+            config["quickAccess"].append(dict(id="custom-quick", name="Acceso propio", icon="star",
+                                              action="open", target="explorer"))
+            config["desktop"][0]["hidden"] = True
             config.update(obsPort=fixture.server_address[1], obsPassword=OBS_PASSWORD)
             assert send(EDITOR, "/editor/config", "PUT", config, HEADERS)[0] == 204
             catalog = get(EDITOR, "/editor/catalog")
@@ -345,6 +356,18 @@ def main():
             headers = {"Authorization": "Bearer " + token}
             assert send(USB, "/api/pair", "POST", {"code": code["usb"]})[0] == 403
             state = wait_state(headers, lambda item: item["obs"]["connected"])
+            assert state["whatsAppSlot"] == 5
+            quick_ids = [item["id"] for item in config["quickAccess"]]
+            assert [item["id"] for item in state["quickAccess"]] == quick_ids
+            assert state["quickAccess"][2]["name"] == "Pausa Spotify"
+            assert state["desktop"][-1]["hidden"]
+            assert isinstance(state["system"].get("micMuted"), (bool, type(None)))
+            for visible, slot in [(False, -1), (True, 1)]:
+                config.update(whatsAppPosition=1, whatsAppVisible=visible)
+                assert send(EDITOR, "/editor/config", "PUT", config, HEADERS)[0] == 204
+                state = wait_state(headers, lambda item: item["whatsAppSlot"] == slot)
+                assert all(b["id"] != "android-whatsapp" for b in state["desktop"])
+            print("WhatsApp: posición y visibilidad sin comando remoto.")
             assert state["spotify"]["status"] in ("closed", "no-track", "unavailable", "playing", "paused")
             assert state["discord"]["status"] in ("closed", "unknown")
             if state["discord"]["status"] == "closed":
@@ -400,6 +423,8 @@ def main():
             saved_discord = get(EDITOR, "/editor/config")["config"]["discord"]
             assert saved_discord[0]["target"] == "Alt+F9"
             assert saved_discord[-2] == config["discord"][-2]
+            assert [item["id"] for item in state["quickAccess"]] == quick_ids
+            assert state["desktop"][-1]["hidden"]
             assert state["spotifyButtons"][0]["name"] == "Pausa Spotify"
             assert [item["id"] for item in state["spotifyButtons"][-2:]] == ["custom-prueba-programa", "custom-prueba-atajo"]
             action(headers, old, ok=False)

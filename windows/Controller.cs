@@ -6,20 +6,21 @@ namespace PhoneBox;
 
 record PhoneAction(Guid Session, Guid Revision, Guid RequestId, string ButtonId, string? Intent, int? Value = null);
 record ActionResult(bool Ok, string Message, SystemState? System = null, ObsState? Obs = null, SpotifyState? Spotify = null);
-record PhoneButton(string Id, string Name, string Icon, string Action, bool Configured, string? Detail, string? Reason = null);
+record PhoneButton(string Id, string Name, string Icon, string Action, bool Configured, string? Detail, string? Reason = null, bool Hidden = false);
 record PanelState(Guid Session, Guid Revision, SystemState System, ObsState Obs, PhoneButton[] Desktop,
     PhoneButton[] ObsButtons, DiscordState Discord, PhoneButton[] DiscordButtons,
-    SpotifyState Spotify, PhoneButton[] SpotifyButtons);
+    SpotifyState Spotify, PhoneButton[] SpotifyButtons, int WhatsAppSlot, PhoneButton[] QuickAccess);
 
 sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, DiscordControls discord,
     SpotifyControls spotify, ILogger<Controller> logger) : BackgroundService
 {
     public static readonly string[] Icons =
         ["minus", "plus", "speaker", "globe", "folder", "obs", "layers", "mic", "record", "bolt", "star", "play",
-            "discord", "headphones", "camera", "hangup", "spotify", "back", "next", "pause"];
+            "discord", "headphones", "camera", "hangup", "spotify", "back", "next", "pause", "shuffle", "repeat"];
     static readonly Dictionary<string, PanelButton> SystemButtons = new[]
     {
         new PanelButton("system-volume", "Volumen de Windows", "speaker", "system-volume", ""),
+        new PanelButton("system-mic-mute", "Silenciar entrada predeterminada", "mic", "system-mic-mute", ""),
         new PanelButton("system-mic", "Entrada de micrófono", "mic", "system-mic", ""),
         new PanelButton("system-sleep", "Suspender PC", "pause", "system-sleep", ""),
         new PanelButton("windows-camera", "Cámara de Windows", "camera", "open", "windows-camera"),
@@ -37,10 +38,11 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
     readonly Dictionary<(string, Guid), ActionResult> requests = new();
     readonly Guid session = Guid.NewGuid();
     sealed record Profiles(Guid Revision, Settings Config, PhoneButton[] Desktop, PhoneButton[] Obs,
-        PhoneButton[] Discord, PhoneButton[] Spotify)
+        PhoneButton[] Discord, PhoneButton[] Spotify, PanelButton[] Quick, PhoneButton[] QuickViews)
     {
         public static Profiles From(Settings config) => new(Guid.NewGuid(), config, config.Desktop.Select(Public).ToArray(),
-            config.Obs.Select(Public).ToArray(), config.Discord.Select(Public).ToArray(), config.Spotify.Select(Public).ToArray());
+            config.Obs.Select(Public).ToArray(), config.Discord.Select(Public).ToArray(), config.Spotify.Select(Public).ToArray(),
+            config.QuickButtons(), config.QuickButtons().Select(b => Public(b) with { Hidden = false }).ToArray());
     }
     volatile Profiles profiles = Profiles.From(store.Read("profiles.json", Settings.Default()).Migrate());
     volatile SystemState? system;
@@ -57,9 +59,14 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
             var config = current.Config;
             return new(session, current.Revision, metrics, obsState, Live(config.Desktop, current.Desktop, front),
                 Live(config.Obs, current.Obs, front), discordState, Live(config.Discord, current.Discord, front),
-                spotifyState, Live(config.Spotify, current.Spotify, front));
+                spotifyState, Live(config.Spotify, current.Spotify, front),
+                config.WhatsAppVisible ? Math.Clamp(config.WhatsAppPosition, 0, config.Desktop.Length) : -1,
+                Live(current.Quick, current.QuickViews, front));
         }
     }
+    long lastPanelRequest = -10000;
+    public bool UsbActive => Environment.TickCount64 - Interlocked.Read(ref lastPanelRequest) < 5000;
+    public void PanelRequested() => Interlocked.Exchange(ref lastPanelRequest, Environment.TickCount64);
     public Settings Config => profiles.Config;
     public ObsState Obs => obsState;
 
@@ -117,7 +124,7 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
             "discord-mute" or "discord-deafen" or "discord-camera" => "Estado sin confirmar",
             _ => null
         };
-        return new(button.Id, button.Name, button.Icon, button.Action, reason is null, detail, reason);
+        return new(button.Id, button.Name, button.Icon, button.Action, reason is null, detail, reason, button.Hidden);
     }
 
     public async Task<ActionResult> Perform(string token, PhoneAction action)
@@ -138,7 +145,7 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
                 return new(false, "Cambió el perfil. Revisa los botones actualizados y vuelve a pulsar.");
 
             var config = profile.Config;
-            var button = config.Desktop.Concat(config.Obs).Concat(config.Discord).Concat(config.Spotify)
+            var button = config.Desktop.Concat(config.Obs).Concat(config.Discord).Concat(config.Spotify).Concat(profile.Quick)
                 .FirstOrDefault(item => item.Id == action.ButtonId) ?? SystemButtons.GetValueOrDefault(action.ButtonId ?? "");
             if (button is null) return new(false, "Acción sin configurar en Windows.");
             var advertised = Public(button);
@@ -214,12 +221,20 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
             WindowsSystem.Open(button.Target);
             return new(true, "Solicitud de apertura enviada.");
         }
-        if (button.Action is "up" or "down" or "mute" or "system-volume" or "system-mic")
+        if (button.Action is "up" or "down" or "mute" or "system-volume" or "system-mic" or "system-mic-mute")
         {
             lock (audioGate)
             {
                 var last = system ?? windows.Read();
-                if (button.Action == "system-mic")
+                if (button.Action == "system-mic-mute")
+                {
+                    bool? muted = null;
+                    try { muted = windows.ToggleMicMute(); }
+                    catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { }
+                    system = last with { MicMuted = muted };
+                    if (muted == null) return new(false, "Micrófono no disponible", System: system);
+                }
+                else if (button.Action == "system-mic")
                     system = last with { MicGain = windows.AdjustMic(value!.Value) };
                 else
                 {
@@ -255,11 +270,23 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
             if (candidate.ObsPort is < 1 or > 65535 || candidate.ObsPassword is null || candidate.ObsPassword.Length > 256)
                 throw new ArgumentException("Revisa el puerto o la contraseña de OBS.");
             PanelButton[][] submitted = [candidate.Desktop, candidate.Obs, candidate.Discord, candidate.Spotify];
-            if (submitted.Any(list => list is null || list.Length > 48 || list.Any(button => button is null ||
+            if (submitted.Any(list => list is null || list.Length > (list == candidate.Spotify ? 50 : 48) || list.Any(button => button is null ||
                     button.Id is null || button.Name is null || button.Icon is null || button.Action is null ||
                     button.Target is null || button.Mode is null || button.App is null)))
-                throw new ArgumentException("Cada perfil admite hasta 48 botones completos.");
-            var all = submitted.SelectMany(list => list).ToArray();
+                throw new ArgumentException("Revisa los campos y el límite de 48 botones (50 para Spotify).");
+            var quick = candidate.QuickAccess;
+            if (quick is null || quick.Length > 48 || quick.Any(b => b is null || b.Id is null || b.Action is null) ||
+                quick.Select(b => b.Id).Distinct().Count() != quick.Length)
+                throw new ArgumentException("Revisa los accesos rápidos repetidos o incompletos.");
+            var sources = candidate.Sources().Select(b => b.Id).ToHashSet();
+            if (quick.Any(b => b.Action == "reference" && !sources.Contains(b.Id)))
+                throw new ArgumentException("Un acceso rápido ya no tiene destino.");
+            var extra = quick.Where(b => b.Action != "reference").ToArray();
+            if (extra.Any(b => b.Name is null || b.Icon is null || b.Target is null || b.Mode is null || b.App is null))
+                throw new ArgumentException("Revisa los accesos personalizados.");
+            candidate = candidate with { QuickAccess = quick.Select(b => b.Action == "reference" ? Settings.Reference(b.Id) : b).ToArray() };
+            Validate(extra, config.QuickAccess.Where(b => b.Action != "reference").ToArray(), []);
+            var all = submitted.SelectMany(list => list).Concat(extra).ToArray();
             if (all.Select(button => button.Id).Distinct().Count() != all.Length)
                 throw new ArgumentException("Hay botones repetidos.");
             Validate(candidate.Desktop, config.Desktop, Settings.Default().Desktop);

@@ -1,0 +1,11 @@
+{
+  "manifest_version": 2,
+  "name": "Stream Deck · Teclado",
+  "version": "1.0",
+  "browser_specific_settings": {"gecko": {"id": "keyboard@streamdeck.local"}},
+  "content_scripts": [{
+    "matches": ["https://web.whatsapp.com/*"],
+    "run_at": "document_start",
+    "js": ["keyboard.js"]
+  }]
+}

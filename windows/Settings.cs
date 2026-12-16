@@ -8,18 +8,45 @@ record PanelButton(string Id, string Name, string Icon, string Action, string Ta
 {
     // "global" (o vacío) envía el atajo siempre; "active" lo envía a la ventana activa.
     public string Mode { get; init; } = "";
+    public bool Hidden { get; init; }
+    public bool ManualIcon { get; init; }
     // Aplicación de referencia (nombre del proceso).
     public string App { get; init; } = "";
     [JsonIgnore] public bool IsCustom => Id.StartsWith("custom-", StringComparison.Ordinal);
 }
 record Settings(PanelButton[] Desktop, PanelButton[] Obs, int ObsPort, string ObsPassword)
 {
+    // Las referencias guardan solo el identificador. El destino permanece en el perfil original.
+    public PanelButton[] QuickAccess { get; init; } =
+        new[] { "discord-open", "discord-mute", "record", "spotify-open", "windows-camera", "system-sleep" }
+            .Select(Reference).ToArray();
+
+    public static PanelButton Reference(string id) => new(id, "", "", "reference", "");
+    public static readonly PanelButton[] Tools =
+    [
+        new("windows-camera", "Cámara de Windows", "camera", "open", "windows-camera"),
+        new("system-sleep", "Suspender PC", "pause", "system-sleep", "")
+    ];
+
+    public IEnumerable<PanelButton> Sources() => Desktop.Concat(Obs).Concat(Discord).Concat(Spotify).Concat(Tools);
+    public PanelButton[] QuickButtons()
+    {
+        var sources = Sources().ToDictionary(b => b.Id);
+        return QuickAccess.Select(b => b.Action == "reference" ? sources.GetValueOrDefault(b.Id) : b)
+            .OfType<PanelButton>().ToArray();
+    }
+
+    // La ficha local de Android no es un comando ejecutable por la PC.
+    public bool WhatsAppVisible { get; init; } = true;
+    public int WhatsAppPosition { get; init; } = 5;
     public PanelButton[] Spotify { get; init; } =
     [
         new("spotify-toggle", "Reproducir / Pausar", "play", "spotify-toggle", ""),
         new("spotify-previous", "Anterior", "back", "spotify-previous", ""),
         new("spotify-next", "Siguiente", "next", "spotify-next", ""),
-        new("spotify-open", "Abrir Spotify", "spotify", "spotify-open", "")
+        new("spotify-open", "Abrir Spotify", "spotify", "spotify-open", ""),
+        new("spotify-shuffle", "Aleatorio", "shuffle", "spotify-shuffle", ""),
+        new("spotify-repeat", "Repetir", "repeat", "spotify-repeat", "")
     ];
     public PanelButton[] Discord { get; init; } =
     [
@@ -51,6 +78,8 @@ record Settings(PanelButton[] Desktop, PanelButton[] Obs, int ObsPort, string Ob
     // Adapta perfiles guardados por versiones anteriores sin perder botones ni nombres propios.
     public Settings Migrate() => this with
     {
+        Spotify = Spotify.Concat(Default().Spotify.Where(b => (b.Id is "spotify-shuffle" or "spotify-repeat") &&
+            !Spotify.Any(existing => existing.Id == b.Id))).ToArray(),
         Discord = Discord.Select(button =>
             button.Action == "discord-camera" && button.Target == "window" ? button with { Target = "" }
             : button.Id == "discord-open" && button.Name == "Abrir llamada" ? button with { Name = "Abrir Discord" }

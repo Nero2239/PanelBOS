@@ -135,8 +135,7 @@ input:not([type="checkbox"]),select{color:#f0fbff;background:#091e36;border:1px 
 [data-motion="on"] .portrait.idle-shift{animation:nozomi-idle 2.3s ease-in-out}
 @keyframes nozomi-blink{0%,100%{opacity:0}33%,60%{opacity:1}}
 @keyframes nozomi-idle{0%,100%{transform:none}52%{transform:translateY(-1px) scaleY(1.018) rotate(.45deg)}}
-[data-motion="on"] .nozomi-art.tap{animation:nozomi-greeting .55s ease-out;transform-origin:center 88%}
-@keyframes nozomi-greeting{0%,100%{transform:none}35%{transform:translateY(-3px) rotate(-1.1deg)}62%{transform:translateY(1px) rotate(.5deg)}}
+.portrait .nozomi-wave{position:absolute;inset:0;top:0;left:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
 @media(prefers-reduced-motion:reduce){
   [data-motion="on"] .portrait.blink .nozomi-eyelids,
   [data-motion="on"] .portrait.idle-shift{animation:none}

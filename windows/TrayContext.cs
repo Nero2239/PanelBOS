@@ -48,8 +48,14 @@ sealed class TrayContext : ApplicationContext
         if (editor is null || editor.IsDisposed) editor = new EditorForm(controller, pairing, microphone);
         if (editor.WindowState == FormWindowState.Minimized) editor.WindowState = FormWindowState.Normal;
         if (!editor.Visible) editor.Show();
+        if (!IsWindowVisible(editor.Handle)) ShowWindow(editor.Handle, 5);
         editor.Activate();
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr window);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool ShowWindow(IntPtr window, int command);
 
     void UpdateStartup()
     {

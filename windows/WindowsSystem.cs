@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace PhoneBox;
 
 record SystemState(int? Cpu, int? Ram, int? Disk, string Drive, int? Volume, bool? Muted, int? MicGain = null, int? Gpu = null,
-    double? RamUsedGiB = null, double? RamTotalGiB = null, bool CanSleep = false);
+    double? RamUsedGiB = null, double? RamTotalGiB = null, bool CanSleep = false, bool? MicMuted = null);
 
 sealed class WindowsSystem : IDisposable
 {
@@ -55,11 +55,14 @@ sealed class WindowsSystem : IDisposable
                 return (Percent(level * 100), isMuted);
             });
         }
-        catch (COMException) { }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { }
         try { micGain = UseAudio(ReadLevel, flow: 1); }
-        catch (COMException) { }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { }
+        bool? micMuted = null;
+        try { micMuted = UseAudio(ReadMicMute, flow: 1); }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { }
         return new(cpu, ram, disk, drive.Name.TrimEnd('\\'), volume, muted, micGain, gpu.Read(),
-            ramUsed, ramTotal, IsPwrSuspendAllowed());
+            ramUsed, ramTotal, IsPwrSuspendAllowed(), micMuted);
     }
 
     public (int Volume, bool Muted) Audio(string action, int? level = null) => UseAudio(audio =>
@@ -82,6 +85,21 @@ sealed class WindowsSystem : IDisposable
         Marshal.ThrowExceptionForHR(audio.GetMute(out var mutedAfter));
         return (Percent(volume * 100), mutedAfter);
     });
+
+    static bool ReadMicMute(IAudioEndpointVolume audio)
+    {
+        Marshal.ThrowExceptionForHR(audio.GetMute(out var muted));
+        return muted;
+    }
+
+    public bool? ToggleMicMute() => UseAudio<bool?>(audio =>
+    {
+        var before = ReadMicMute(audio);
+        var context = Guid.Empty;
+        Marshal.ThrowExceptionForHR(audio.SetMute(!before, ref context));
+        var after = ReadMicMute(audio);
+        return after == before ? null : after;
+    }, flow: 1);
 
     public int AdjustMic(int level) => UseAudio(audio =>
     {

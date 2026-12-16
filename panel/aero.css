@@ -1,0 +1,20 @@
+/* La capa de fondo nativa queda detrás del WebView transparente. */
+html.aero-background { background:transparent }
+.aero-background body {
+  background:radial-gradient(ellipse 74% 80% at 94% -20%,#77e9d2ae,transparent 63%),
+    radial-gradient(ellipse 54% 115% at 9% 114%,#48adc498,transparent 72%);
+}
+.aero-motion .mascot-panel { background:linear-gradient(120deg,#78deff3d,#14577547) }
+@keyframes aero-float { from{transform:translateY(-6px)} to{transform:translateY(6px)} }
+.aero-lift {position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none}
+.aero-motion .aero-lift { animation:aero-float 3200ms cubic-bezier(.4,0,.2,1) infinite alternate }
+.aero-motion .dial.measured::before,.aero-motion #clock-mascot,
+.aero-motion #media-controls button:enabled svg,.aero-motion .transport button:enabled svg {
+  visibility:hidden;
+}
+.aero-motion .wave i { display:none;animation:none }
+.aero-motion .cover,.aero-motion .disc { border-radius:50%;animation:turn-record 26s linear infinite paused }
+.aero-motion.aero-playing .cover,.aero-motion.aero-playing .disc { animation-play-state:running }
+@keyframes turn-record { to { transform:rotate(360deg) } }
+.aero-motion .tile:active,.aero-motion .transport button:active { transform:scale(.96) }
+.aero-motion .tile,.aero-motion .transport button { transition:transform .14s ease-out }

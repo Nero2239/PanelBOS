@@ -158,6 +158,7 @@ const modelKey = demo ? 'phonebox-demo' : 'phonebox-live';
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(modelKey) || '{}') || {}; } catch {}
 const prefs = {
+  waSlot: saved.waSlot,
   profile: Object.prototype.hasOwnProperty.call(names, saved.profile) ? saved.profile : 'desktop',
   mascot: saved.mascot !== false,
   motion: saved.motion !== false,
@@ -236,7 +237,7 @@ bindRange('spotify-progress','spotify-seek',null);
 const demoTracks = [['Cristal azul','Nébula',204],['Luz de marea','Bruma',191],['Horizonte líquido','Nébula',228]];
 let demoTrack = 0;
 let snapshot = demo ? {
-  system: { cpu: 32, ram: 58, disk: 17, volume: 64, muted: false, micGain: 60, gpu: 12, canSleep: true },
+  system: { cpu: 32, ram: 58, disk: 17, volume: 64, muted: false, micGain: 60, micMuted: false, gpu: 12, canSleep: true },
   obs: { connected: true, scene: 'Principal', recording: false, micMuted: false },
   discord: { status: 'idle', muted: false, deafened: false, camera: false },
   spotify: { status: 'playing', title: demoTracks[0][0], artist: demoTracks[0][1], position: 62,
@@ -254,6 +255,7 @@ let artLoading = false;
 let coverCache = { id: null, data: null, attempts: 0 };
 let tileSignature = '';
 let actionPage = 0;
+let tracedRevision;
 let pageCount = 1;
 let reactionTimer, messageTimer, reactionLabel, noticeTimer;
 const callbacks = new Map();
@@ -336,6 +338,7 @@ function canUse(button, ignoreBusy = false) {
   if (link === 'offline' || (busy && !ignoreBusy) || !snapshot || button.configured === false) return false;
   if (['up','down','mute'].includes(button.action)) return snapshot.system.volume != null;
   if (button.action === 'system-volume') return snapshot.system.volume != null;
+  if (button.action === 'system-mic-mute') return typeof snapshot.system.micMuted === 'boolean';
   if (button.action === 'system-mic') return snapshot.system.micGain != null;
   if (button.action === 'system-sleep') return snapshot.system.canSleep === true;
   if (button.action === 'spotify-seek') return spotifyStatus().canSeek;
@@ -353,6 +356,7 @@ function canUse(button, ignoreBusy = false) {
 }
 
 function render() {
+  if (window.refreshAero) window.refreshAero();
   const active = prefs.profile === 'obs';
   const online = link !== 'offline';
   const system = snapshot ? snapshot.system : {};
@@ -360,11 +364,12 @@ function render() {
   const obsAvailable = online && obs.connected;
   $('phonebox').dataset.link = link;
   $('phonebox').dataset.motion = prefs.motion ? 'on' : 'off';
-  setText('actions-title', ['desktop','spotify'].includes(prefs.profile) ? 'Acciones' : names[prefs.profile]);
+
   setText('link-state', demo ? 'Datos simulados' : linkNames[link]);
   renderMicrophone();
   for (const key of Object.keys(names)) $(key + '-tab').setAttribute('aria-pressed', String(prefs.profile === key));
 
+  if (window.updateClockPanel) window.updateClockPanel();
   $('metrics').dataset.stale = String(!online);
   const spotifyProfile = prefs.profile === 'spotify';
   $('telemetry').hidden = spotifyProfile;
@@ -374,6 +379,14 @@ function render() {
   $('phonebox').dataset.profile = prefs.profile;
   for (const key of ['cpu','ram','disk','gpu']) setMeter(key, online ? system[key] : null);
   $('gpu-metric').hidden = !online || system.gpu == null;
+  // Si el equipo declara RPM y el máximo nominal, usar el cuarto hueco sin estimar valores.
+  const hasFan = online && Number.isFinite(system.fanRpm) && system.fanRpm >= 0 && system.fanMaxRpm > 0;
+  if (hasFan && !$('fan-metric')) $('disk-metric').insertAdjacentHTML('afterend', meter('fan','FAN · RPM'));
+  if ($('fan-metric')) {
+    $('fan-metric').hidden = !hasFan;
+    $('disk-metric').hidden = hasFan;
+    if (hasFan) setMeter('fan', Math.min(100, 100 * system.fanRpm / system.fanMaxRpm), String(system.fanRpm));
+  }
   $('metric-note').hidden = !online || system.ramTotalGiB == null;
   setText('metric-note', online && system.ramTotalGiB != null ? `RAM · ${system.ramUsedGiB} / ${system.ramTotalGiB} GiB` : '');
   renderLevel('volume', online ? system.volume : null, system.muted);
@@ -418,18 +431,18 @@ function render() {
   if (discordActive && demo && status === 'incoming')
     buttons = [makeButton('discord-answer','Aceptar','check'), makeButton('discord-decline','Rechazar','close'), ...buttons];
   const discord = snapshot && snapshot.discord || {};
-  if (prefs.profile === 'spotify') buttons = buttons.concat(spotifyOptions.map(option => ({
-    ...option, reason: canUse(option, true) ? null : 'No disponible en la sesión actual',
-    detail: option.id === 'spotify-repeat' ? ({ none: 'Desactivado', list: 'Lista', track: 'Pista' }[music.repeat] || null) : null
-  })));
-  const desktopExtras = prefs.profile === 'desktop' ? [
+  const synced = snapshot && Array.isArray(snapshot.quickAccess);
+  if (!synced && prefs.profile === 'spotify') buttons = buttons.concat(spotifyOptions);
+  buttons = buttons.filter(button => !button.hidden);
+  const desktopExtras = prefs.profile !== 'desktop' || !snapshot ? [] : synced ? snapshot.quickAccess : [
     ...['discord-open','discord-mute'].map(id => profileButton('discordButtons', discordButtons, id)),
     profileButton('obsButtons', obsButtons, 'record'),
     profileButton('spotifyButtons', spotifyButtons, 'spotify-open'),
     cameraButton, ...(system.canSleep ? [sleepButton] : [])
-  ] : [];
+  ];
   const views = buttons.concat(desktopExtras).map(button => ({
     ...button,
+    detail: button.action === 'spotify-repeat' ? ({ none: 'Desactivado', list: 'Lista', track: 'Pista' }[music.repeat] || null) : button.detail,
     enabled: Boolean(canUse(button, true)),
     selected: online && (button.action === 'spotify-shuffle' && music.shuffle === true ||
       button.action === 'spotify-repeat' && music.repeat && music.repeat !== 'none' || button.action === 'mute' && system.muted || obsAvailable &&
@@ -439,36 +452,27 @@ function render() {
     playing: button.action === 'spotify-toggle' && music.status === 'playing',
     recording: Boolean(button.action === 'record' && obsAvailable && obs.recording)
   }));
-  const groups = new Map();
-  for (const view of views.slice(0, buttons.length)) {
-    const group = actionGroup(view.action);
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push(view);
-  }
-  const grouped = Array.from(groups.entries());
-  const pages = [];
-  if (grouped.length === 2 && grouped.every(([, items]) => items.length <= 3)) pages.push(grouped);
-  else for (const [group, items] of grouped)
-    for (let index = 0; index < items.length; index += 6) pages.push([[group, items.slice(index, index + 6)]]);
-  if (desktopExtras.length) pages.push([['Accesos', views.slice(buttons.length)]]);
+  const ordered = views.slice(0, buttons.length);
   if (prefs.profile === 'desktop' && window.phoneBoxWhatsApp) {
-    const card = { ...makeButton('android-whatsapp','WhatsApp','whatsapp'), enabled: true,
-      selected: false, recording: false, unread: window.phoneBoxWhatsApp.unread() };
-    if (!pages.length) pages.push([['Android', []]]);
-    const first = pages[0];
-    const [label, items] = first[first.length - 1];
-    const limit = first.length === 2 ? 3 : 6;
-    if (items.length >= limit) {
-      const displaced = items.splice(limit - 1);
-      const next = pages[1];
-      if (next && next.length === 1 && next[0][0] === label && next[0][1].length + displaced.length <= 6)
-        next[0][1].unshift(...displaced);
-      else pages.splice(1, 0, [[label, displaced]]);
-    }
-    items.push(card);
+    const slot = Number.isInteger(snapshot && snapshot.whatsAppSlot) ? snapshot.whatsAppSlot
+      : Number.isInteger(prefs.waSlot) ? prefs.waSlot : 5;
+    if (slot !== prefs.waSlot) { prefs.waSlot = slot; save(); }
+    if (slot >= 0) ordered.splice(Math.min(slot, ordered.length), 0,
+      { ...makeButton('android-whatsapp','WhatsApp','whatsapp'), enabled: true });
   }
+  // El editor define el orden de lectura. No reagrupar por tipo de acción.
+  const pages = [];
+  function paginate(title, items) {
+    for (let i = 0; i < items.length; i += 6)
+      pages.push([[title, items.slice(i, i + 6)]]);
+  }
+  paginate(names[prefs.profile], ordered);
+  const quickStart = pages.length;
+  paginate('Accesos rápidos', views.slice(buttons.length));
   pageCount = Math.max(1, pages.length);
   actionPage = Math.min(actionPage, pageCount - 1);
+  setText('actions-title', actionPage >= quickStart && desktopExtras.length ? 'Accesos rápidos'
+    : ['desktop','spotify'].includes(prefs.profile) ? 'Acciones' : names[prefs.profile]);
   $('pager').hidden = pageCount === 1;
   $('page-prev').disabled = actionPage === 0;
   $('page-next').disabled = actionPage >= pageCount - 1;
@@ -548,7 +552,7 @@ function renderSpotify(music) {
 
 async function loadCover() {
   const id = spotifyStatus().coverId;
-  if (demo || !id || prefs.profile !== 'spotify' || artLoading || polling) return;
+  if (demo || !id || (prefs.profile !== 'spotify' && !$('phonebox').classList.contains('clock-open')) || artLoading || polling) return;
   if (coverCache.id !== id) coverCache = { id, data: null, attempts: 0 };
   if (coverCache.data || coverCache.attempts >= 3) return;
   artLoading = true;
@@ -559,6 +563,7 @@ async function loadCover() {
         /^data:image\/(png|jpeg|webp);base64,/.test(result.data.data)) {
       coverCache.data = result.data.data;
       renderSpotify(spotifyStatus());
+      if (window.updateClockPanel) window.updateClockPanel();
     }
   } finally { artLoading = false; }
 }
@@ -581,14 +586,7 @@ function actionTile(view, status) {
   tile.append(label);
   if (view.action === 'android-whatsapp') {
     tile.classList.add('wa-tile');
-    if (view.unread > 0) {
-      const badge = document.createElement('span');
-      badge.className = 'wa-tile-badge';
-      badge.textContent = String(view.unread);
-      badge.setAttribute('aria-hidden', 'true');
-      tile.append(badge);
-      tile.setAttribute('aria-label', 'WhatsApp · ' + view.unread + (view.unread === 1 ? ' mensaje nuevo' : ' mensajes nuevos'));
-    }
+    tile.querySelector('.tile-icon').innerHTML = '<img src="whatsapp.png" alt="">';
   }
   const reason = view.reason || (view.action === 'discord-leave' && status !== 'active' ? 'Sin llamada activa'
     : ['discord-mute','discord-deafen','discord-camera'].includes(view.action) && status === 'closed' ? 'Discord cerrado' : '');
@@ -643,6 +641,14 @@ async function poll() {
     if (generation !== version || epoch !== pollEpoch || busy) return;
     if (response.status === 200 && response.data && response.data.system) {
       snapshot = response.data;
+      if (tracing && Array.isArray(snapshot.quickAccess) && tracedRevision !== snapshot.revision) {
+        tracedRevision = snapshot.revision;
+        PhoneBoxBridge.timing("Accesos sincronizados: " + snapshot.quickAccess.length);
+      }
+      if (Number.isInteger(snapshot.whatsAppSlot) && snapshot.whatsAppSlot !== prefs.waSlot) {
+        prefs.waSlot = snapshot.whatsAppSlot;
+        save();
+      }
       link = 'usb';
       render();
     } else {
@@ -660,6 +666,7 @@ async function poll() {
 function simulate(button, intent, value) {
   const { system, obs, discord, spotify } = snapshot;
   if (button.action === 'system-volume') system.volume = value;
+  if (button.action === 'system-mic-mute') system.micMuted = !system.micMuted;
   if (button.action === 'system-mic') system.micGain = value;
   if (button.action === 'spotify-volume') spotify.volume = value;
   if (button.action === 'spotify-seek') spotify.position = value;
@@ -791,11 +798,7 @@ for (const action of ['previous','toggle','next'])
 $('cancel-sleep').onclick = () => $('sleep-dialog').close();
 $('confirm-sleep').onclick = () => { $('sleep-dialog').close(); void run(sleepButton, true); };
 $('nozomi').onclick = () => {
-  if (prefs.motion && !reducedMotion.matches) {
-    art.classList.remove('tap');
-    void art.getBoundingClientRect();
-    art.classList.add('tap');
-  }
+  if (prefs.motion && !reducedMotion.matches) greet();
   const message = $('mascot-message');
   message.textContent = statusLine();
   message.hidden = false;
@@ -844,8 +847,8 @@ if (microphoneAvailable) {
 
 $('show-nozomi').checked = prefs.mascot;
 $('animate-nozomi').checked = prefs.motion;
-$('show-nozomi').onchange = event => { prefs.mascot = event.target.checked; save(); render(); };
-$('animate-nozomi').onchange = event => { prefs.motion = event.target.checked; save(); render(); };
+$('show-nozomi').onchange = event => { prefs.mascot = event.target.checked; if (!prefs.mascot) stopGreeting(); save(); render(); };
+$('animate-nozomi').onchange = event => { prefs.motion = event.target.checked; if (!prefs.motion) stopGreeting(); save(); render(); };
 
 if (demo) {
   $('demo-link').onchange = event => setLink(event.target.value);
@@ -907,9 +910,40 @@ render();
 const art = document.querySelector('.nozomi-art');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
+// El WebP tiene una sola vuelta de 25 fotogramas (1920 ms).
+let greeting, greetingTimer, greetingId = 0;
+function stopGreeting() {
+  clearTimeout(greetingTimer);
+  if (tracing && greeting) PhoneBoxBridge.timing('saludo fin ' + Math.round(performance.now()));
+  if (greeting) greeting.remove();
+  greeting = null;
+  art.style.visibility = '';
+}
+function greet() {
+  if (greeting || !prefs.mascot || document.hidden) return;
+  const image = new Image();
+  greeting = image;
+  image.alt = '';
+  image.className = 'nozomi-wave';
+  image.onload = () => {
+    if (greeting !== image) return;
+    const box = art.parentElement;
+    box.classList.remove('blink', 'idle-shift');
+    box.append(image);
+    art.style.visibility = 'hidden';
+    if (tracing) PhoneBoxBridge.timing('saludo inicio ' + Math.round(performance.now()) + ' ancho=' + image.offsetWidth);
+    greetingTimer = setTimeout(stopGreeting, 1920);
+  };
+  image.onerror = () => { if (greeting === image) stopGreeting(); };
+  // Nueva URL para que Chromium vuelva al fotograma inicial del WebP.
+  image.src = 'Nozomi_Saludo.webp?play=' + (++greetingId);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopGreeting(); });
+reducedMotion.addListener(() => { if (reducedMotion.matches) stopGreeting(); });
+
 function idleAnimation(name, minimum, variation) {
   setTimeout(() => {
-    if (prefs.mascot && prefs.motion && !document.hidden && !reducedMotion.matches) {
+    if (!greeting && prefs.mascot && prefs.motion && !document.hidden && !reducedMotion.matches) {
       const portrait = art.parentElement;
       portrait.classList.add(name);
       setTimeout(() => portrait.classList.remove(name), name === 'blink' ? 210 : 2400);
@@ -917,8 +951,5 @@ function idleAnimation(name, minimum, variation) {
     idleAnimation(name, minimum, variation);
   }, minimum + Math.random() * variation);
 }
-art.addEventListener('animationend', event => {
-  if (event.animationName === 'nozomi-greeting') art.classList.remove('tap');
-});
 idleAnimation('blink', 2900, 4000);
 idleAnimation('idle-shift', 8500, 9000);

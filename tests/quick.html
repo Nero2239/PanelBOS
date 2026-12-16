@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es" data-mode="demo">
+<meta charset="utf-8">
+<base href="../panel/">
+<title>Prueba de accesos rápidos</title>
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="whatsapp.css">
+<link rel="stylesheet" href="clock.css">
+<main id="phonebox"></main>
+<script>
+Object.defineProperty(window,'localStorage',{value:{getItem:()=>null,setItem:()=>{}}});
+window.PhoneBoxWhatsApp = {web() {}};
+</script>
+<script src="icons.js"></script>
+<script src="panel.js"></script>
+<script src="whatsapp.js"></script>
+<script src="clock.js"></script>
+<script>
+function check(ok, label) { if (!ok) throw Error(label); }
+function ids() { return Array.from(document.querySelectorAll('#action-grid .tile'), t => t.dataset.id).join(','); }
+snapshot.quickAccess = [];
+snapshot.desktop = [desktop[4],desktop[0],desktop[5],{...desktop[1],hidden:true}];
+snapshot.whatsAppSlot = 1;
+render();
+check(ids()==='files,android-whatsapp,down,obs','orden con tarjeta y oculto');
+check($('pager').hidden,'lista vacía');
+snapshot.quickAccess = [obsButtons[3],desktop[1],spotifyButtons[0],discordButtons[0],cameraButton,sleepButton,desktop[3]];
+render();
+$('page-next').click();
+check(ids()==='record,up,spotify-toggle,discord-mute,windows-camera,system-sleep','orden de accesos');
+$('page-next').click();
+check(ids()==='browser','segunda página');
+snapshot.quickAccess.splice(0,1);
+render();
+check(ids()==='up,spotify-toggle,discord-mute,windows-camera,system-sleep,browser','reducción');
+for(const t of document.querySelectorAll('#action-grid .tile')) {
+  const r=t.getBoundingClientRect();
+  check(r.height>=48 && r.bottom <= innerHeight && r.right <= innerWidth, 'límites '+r.height+' '+r.bottom);
+}
+document.title='Accesos OK';
+</script></html>

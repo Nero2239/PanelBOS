@@ -1,8 +1,16 @@
-# Stream Deck 0.2.5
+# Stream Deck 0.3.3
 
 Panel táctil horizontal para controlar una PC con Windows desde Android. Nozomi ocupa la cápsula de la izquierda. El centro reúne CPU, RAM, actividad de disco y el volumen de Windows. A la derecha, **Escritorio**, **OBS**, **Discord** y **Spotify** muestran hasta seis acciones por página en dos columnas. El único enlace del teléfono a la PC es el cable USB. La configuración se guarda en el editor nativo de Windows. Si un perfil tiene más botones de los que caben, el panel los reparte en páginas.
 
 El nombre visible en Android, el panel y el editor de Windows es **Stream Deck**. Se conservan el paquete Android, el ejecutable `PhoneBox.exe` y la carpeta local de Windows para actualizar sobre el vínculo y la configuración existentes.
+
+## Reloj
+
+La pestaña **Reloj** muestra la hora local en formato de 24 horas y la fecha en español. Usa el reloj del teléfono y funciona sin USB ni internet. El temporizador se ajusta al siguiente minuto y vuelve a leer la fecha al regresar al panel. El sprite sentado está en [panel/nozomi-clock.png](panel/nozomi-clock.png). El saludo y la animación de la cápsula siguen disponibles en los perfiles.
+
+Con el cable conectado, los botones multimedia controlan la sesión de Spotify en Windows. El deslizador y los botones − y + solo modifican el volumen de Spotify en el mezclador. Cada pulsación cambia cinco puntos. El deslizador se aplica al soltarlo. Escritorio conserva el volumen general. El botón de micrófono lee y alterna el silencio de la entrada multimedia predeterminada de Windows sin modificar su ganancia. No cambia las opciones de OBS, Discord o del transmisor USB. Silenciar esa entrada afecta a las aplicaciones que la usen.
+
+Si el enlace se pierde, Reloj muestra **PC desconectada** y deshabilita las acciones remotas. La actividad usa FLAG_KEEP_SCREEN_ON mientras está visible, como en los demás perfiles. Al enviar Stream Deck al fondo, Android vuelve a aplicar la política de pantalla del dispositivo.
 
 ## Ver la demostración
 
@@ -19,7 +27,7 @@ dotnet publish .\windows\PhoneBox.csproj -c Release -r win-x64 --self-contained 
 
 El resultado es `dist\windows\PhoneBox.exe`. Puedes copiar el ejecutable a la carpeta que elijas y abrirlo con doble clic. Una PC sin el SDK necesita **.NET Desktop Runtime 9** y **ASP.NET Core Runtime 9** de la misma arquitectura. Para un ejecutable con los runtimes incluidos, cambia `--self-contained false` por `--self-contained true`. Esa compilación puede descargar componentes desde NuGet. Para Windows ARM de 64 bits cambia `win-x64` por `win-arm64`.
 
-La primera ejecución de Stream Deck queda en la bandeja del sistema. Abre el editor con **Abrir editor** en el menú del icono, con doble clic en el icono o ejecutando de nuevo `PhoneBox.exe`. Cerrar la ventana mantiene el enlace USB activo. Usa **Salir** en la bandeja antes de reemplazar el ejecutable. Para arrancar al iniciar sesión, activa **Iniciar con Windows** en la bandeja o en la pestaña **Windows** del editor. Si mueves el EXE, vuelve a activar la opción desde su nueva ubicación. En el primer arranque de 0.2.0 se copia `profiles.json` a `profiles.antes-0.2.json`. El puerto local 43171 sirve la demostración.
+Abrir el EXE manualmente muestra el editor. El inicio automático con Windows usa --startup y permanece en la bandeja. Abre el editor con **Abrir editor** en el menú del icono, con doble clic en el icono o ejecutando de nuevo `PhoneBox.exe`. Cerrar la ventana mantiene el enlace USB activo. Usa **Salir** en la bandeja antes de reemplazar el ejecutable. Para arrancar al iniciar sesión, activa **Iniciar con Windows** en la bandeja o en la pestaña **Windows** del editor. Si mueves el EXE, vuelve a activar la opción desde su nueva ubicación. En el primer arranque de 0.2.0 se copia `profiles.json` a `profiles.antes-0.2.json`. El puerto local 43171 sirve la demostración.
 
 ## Generar e instalar en Android
 
@@ -29,7 +37,7 @@ Si tienes el APK de prueba, conecta un teléfono con **Depuración USB** y ejecu
 adb install -r .\dist\android\PhoneBox-debug.apk
 ```
 
-Necesitas Android 8.0 o superior y WebView basado en Chromium 74 o posterior. En Windows instala [Android Studio o las herramientas del SDK](https://developer.android.com/studio), **Android SDK Platform 35**, **Build-Tools 34.0.0** y **Android SDK Platform-Tools**. El proyecto usa **JDK 17**, [Gradle 8.9](https://services.gradle.org/distributions/) y [Android Gradle Plugin 8.7.3](https://developer.android.com/build/releases/agp-8-7-0-release-notes). La primera compilación descarga sus dependencias.
+Para el APK 0.3.3 del Moto Z2 se necesita Android 8 o superior ARM64, WebView Chromium 74 o posterior para el panel, JDK 17, Gradle 9.4.1, Android Gradle Plugin 9.2.0, Android SDK Platform 37.2, Build-Tools 36.0.0 y Platform-Tools. Gradle descarga GeckoView desde Maven de Mozilla. El APK incluye el motor web y ocupa más espacio.
 
 Abre la carpeta `android` en Android Studio y conserva `panel` a su lado. En **Build → Build APK(s)**, genera el APK de depuración. Para generar el mismo APK desde PowerShell con Gradle y Java configurados:
 
@@ -61,7 +69,13 @@ Usa **OBS WebSocket 5.x**, incluido en OBS Studio 28 o posterior. En OBS abre **
 
 ## Botones y atajos
 
-Elige un perfil y usa **Nuevo**, **Eliminar**, **Subir**, **Bajar**, **Probar** y **Guardar**. Los botones fijos se pueden renombrar y reordenar, pero no eliminar. Cada perfil admite hasta 48 botones. El orden se cambia dentro del mismo grupo del panel.
+En **Botones y atajos** selecciona un perfil. **Subir** y **Bajar** cambian el orden de lectura, incluso entre tipos de acción. **Ocultar** retira una ficha fija sin perder su configuración. Para recuperarla, selecciónala en la biblioteca de su perfil. Los botones personalizados se pueden eliminar. Cada perfil admite 48 botones, más las opciones Aleatorio y Repetir en Spotify. Pulsa **Guardar y sincronizar** y deja el USB conectado durante la actualización. Android conserva la división en páginas de seis y Windows muestra doce por página.
+
+**Accesos rápidos** es una opción del selector de perfiles del editor. En el teléfono aparece al final de las páginas de Escritorio. Al actualizar, se conservan los perfiles y se toman como lista inicial los seis accesos anteriores. Para personalizarlos:
+
+1. Selecciona **Accesos rápidos** y pulsa una acción de la biblioteca para vincularla. Su configuración se edita en el perfil original. **Abrir programa** y **Enviar atajo** permiten crear acciones propias.
+2. Usa **Subir**, **Bajar** o **Quitar**. Quitar un vínculo conserva la acción original. Eliminar un botón personalizado del perfil original retira también el acceso que apuntaba a él.
+3. Guarda. Una lista vacía oculta la sección. Android recibe solo los datos de presentación y envía el identificador a Windows para ejecutar cada acción.
 
 - **Abrir programa**: elige un `.exe`.
 - **Enviar atajo**: haz clic en el campo y pulsa la combinación. Se admiten `Ctrl`, `Shift`, `Alt` y `Win` con letras, números, `F1`–`F24`, teclado numérico y teclas de navegación. Solo las teclas F pueden ir sin modificador.
@@ -89,7 +103,7 @@ Los permisos locales `rpc.voice.read` y `rpc.voice.write` de Discord están rese
 
 ## Spotify en Windows
 
-Abre el cliente de escritorio de Spotify y reproduce una pista para que Windows publique su sesión. El perfil muestra canción, artista, reproducción o pausa, y portada y progreso cuando la sesión entrega esos datos. **Spotify cerrado** indica que no se detecta el cliente. **Sin pista activa** indica que el cliente existe pero todavía no expone una pista. Los botones que la sesión no admite se deshabilitan. Puedes editar el nombre, icono y orden de los cuatro botones desde Windows.
+Abre el cliente de escritorio de Spotify y reproduce una pista para que Windows publique su sesión. El perfil muestra canción, artista, reproducción o pausa, y portada y progreso cuando la sesión entrega esos datos. **Spotify cerrado** indica que no se detecta el cliente. **Sin pista activa** indica que el cliente existe pero todavía no expone una pista. Los botones que la sesión no admite se deshabilitan. Puedes editar el nombre, icono y orden de las fichas desde Windows.
 
 Stream Deck enumera las sesiones multimedia de Windows y compara su identificador con los identificadores de Spotify. La instalación de Microsoft Store usa `SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify`. Las acciones se envían a esa sesión concreta incluso cuando otro reproductor es el activo de Windows. **Abrir Spotify** usa el protocolo local del cliente. [Sesiones multimedia de Windows](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssession).
 
@@ -115,6 +129,12 @@ La demora principal era la consulta de OBS que se hacía después de cada acció
 Si se interrumpe la conexión durante una acción, Stream Deck muestra que faltó la confirmación y consulta el estado real al reconectar. El servidor deduplica los identificadores de solicitud. El teléfono espera otra pulsación consciente antes de volver a enviar un control que alterna estado.
 
 ## Verificación
+
+En 0.3.3, las pruebas [Reloj](tests/clock.html), [accesos rápidos](tests/quick.html), [WhatsApp](tests/whatsapp.html) y [saludo](tests/saludo.html) se ejecutan localmente en Chromium. La batería tests/smoke.py usa un directorio de prueba independiente y los puertos locales 43172 y 43173. Se verifican perfiles antiguos, sincronización de referencias, orden y persistencia tras reiniciar, además de las pruebas existentes.
+
+El APK 0.3.3 recibió seis accesos por USB. Con el cable retirado el usuario confirmó el avance de la hora, el estado desconectado y los controles desactivados. El último intervalo observado fue de 15 minutos sin interacción con la pantalla encendida. Se interrumpió la espera de 30 minutos por indicación del usuario.
+
+En el Moto Z2 se comprobó Anterior, Siguiente y reproducción/pausa con Spotify. La prueba de volumen cambió el mezclador de Spotify de 100 a 95, 100 y 57 con el control táctil, con Windows en 30. Se observó un cambio externo a 68 en el panel y se restauró el valor 100. Se alternó el silencio de la entrada y se verificó la ganancia en 100. La cámara, el envío de archivos y el acceso a WhatsApp se documentan en el apartado 2.
 
 La prueba automática usa la API de Stream Deck en Windows y un servidor WebSocket 5 simulado con contraseña. Sal de Stream Deck desde la bandeja y cierra la actividad de Android antes de esta prueba. El servidor temporal usa un conjunto de vínculos separado. Ejecuta lo siguiente con Python 3.10 o posterior.
 
@@ -218,20 +238,15 @@ Implementado con un icono de bandeja y una sola instancia por sesión. **Iniciar
 - **Moto Z2.** Se restauró el vínculo habitual después de la prueba aislada. Con el editor cerrado, el panel siguió recibiendo métricas por USB.
 - **Pendiente.** Verificar el inicio automático después de reiniciar físicamente la PC, iniciar sesión y conectar el Moto Z2 sin abrir el editor.
 
-### 2. WhatsApp en el panel
+### 2. WhatsApp en el panel · 0.3
 
-Disponible en Android desde **Escritorio → WhatsApp**, en la primera página de acciones. Instala WhatsApp oficial en el teléfono del panel. Si la cuenta principal está en otro teléfono, vincula el Moto Z2 como dispositivo adicional y conéctalo a internet. El enlace con Windows sigue siendo USB. [Dispositivos vinculados](https://faq.whatsapp.com/378279804439436/?locale=es_LA).
+**Vista integrada experimental**. Un toque en Escritorio → WhatsApp carga https://web.whatsapp.com/ en GeckoView con vista de escritorio. Si aparece el QR, usa Dispositivos vinculados en tu teléfono principal. La sesión web se guarda en el perfil local del motor y se puede revocar desde el principal. Requiere internet en el Moto Z2. La página no dispone de los puentes del panel. Solo se permite navegar al sitio oficial. El selector de Android permite elegir una imagen o vídeo por vez. La entrega depende del sitio y debe comprobarse en destino. La vista se integra bajo las pestañas de Stream Deck dentro de MainActivity. La página ocupa las dos columnas de chats y mensajes junto a Nozomi. El motor de la página no recibe los puentes del panel. La extensión local de teclado distingue campos editables y otros controles sin leer mensajes. El tamaño se adapta a la pantalla. Atrás vuelve a Escritorio y deja la página inactiva en memoria hasta dos minutos para reutilizarla sin recargar si Android conserva el proceso. Después se libera la página y se mantiene el perfil vinculado. El zoom automático al escribir está desactivado y Android ajusta el espacio disponible al mostrar el teclado. El tamaño del teclado depende de Android. Para tomar una foto se requiere permiso de cámara de Android y autorizar el acceso del sitio. Solo se admite la cámara trasera, comprobada en el Moto Z2. Pulsa **Permitir cámara**. Si GeckoView no identifica una cámara trasera se rechaza la solicitud sin activar la frontal. La autorización del sitio dura mientras siga abierta la vista para esa cámara. Vuelve a Escritorio para finalizar la autorización del sitio. GeckoView solicita el tema oscuro mediante la preferencia del navegador. Si WhatsApp tiene guardado un tema claro, se cambia en la opción Tema del sitio. Se rechazan las solicitudes de micrófono. Tras conceder la cámara, salir de la vista cierra la página sin conservarla en memoria. No se han verificado llamadas.
 
-1. En la vista de WhatsApp, pulsa **Dar acceso a notificaciones** y habilita Stream Deck en los Ajustes de Android.
-2. Vuelve al panel. Los nuevos mensajes incrementan el contador de la ficha y de su chat. Puedes buscar entre los chats recibidos. El acceso funciona con la PC desconectada.
-3. Pulsa **Escribir respuesta** para usar la acción de la notificación. Si WhatsApp retira la notificación o no ofrece la acción de respuesta, espera un mensaje nuevo o pulsa **Abrir en WhatsApp**. Las respuestas rápidas dejan tres segundos para **Deshacer** antes de enviarse. Desde **Ajustes → WhatsApp** puedes editar las seis respuestas y ocultar las vistas previas. [Respuesta directa de Android](https://developer.android.com/reference/android/app/RemoteInput).
-4. Desde **Mensaje nuevo**, pulsa **Contactos del teléfono** para buscar por nombre en el selector de Android. Al elegir un número, Android concede acceso temporal a ese dato. También puedes usar **Escribir número** o **Elegir en WhatsApp** para consultar los contactos disponibles en la app oficial. Al pulsar **Preparar en WhatsApp**, se abre el borrador para que decidas cuándo enviarlo. [Selección de contactos en Android](https://developer.android.com/guide/components/intents-common#PickContactDat).
-5. El panel muestra **Chats recientes** a partir de notificaciones. Usa **Abrir WhatsApp** y consulta **Archivados** en la pestaña Chats. La documentación pública consultada no ofrece una interfaz Android para consultar el estado de archivo, enumerar los chats personales o saltar directamente a Archivados. [Archivados en WhatsApp](https://faq.whatsapp.com/1426887324388733/?cms_platform=android).
+**Pruebas en Moto Z2 (Android 9)**. El WebView instalado (Chrome 101) se quedó en el aviso de usar una computadora. Con GeckoView el usuario vinculó la cuenta, abrió un chat leído sin notificación, encontró un contacto privado y regresó a la sesión. El usuario confirmó que mejoró la escritura y envió texto sin USB. El usuario confirmó que pudo usar stickers tras el ajuste del teclado. Queda pendiente confirmar por separado la recepción en destino y la apertura en el panel de foto, sticker y video sin cable. Antes de integrar la web en MainActivity, Android registró 1155 ms al mostrar la actividad y 230 ms al reabrirla (una muestra, sin medir sincronización de chats). En Windows se comprobó únicamente la página de vinculación en WebView2. El saludo registró tres ciclos de 1928, 1926 y 1922 ms. Durante el último ciclo los botones de volumen respondieron visualmente en 30 y 21 ms, con confirmaciones en 398 y 31 ms. Las pruebas locales tests/saludo.html y tests/whatsapp.html pasaron en Chrome.
 
-Solo aparecen mensajes que llegan como notificación mientras Stream Deck está abierto. Los chats silenciados o ya abiertos pueden no generar notificaciones. Stream Deck conserva la sesión de chat en memoria, sin historial, y no envía mensajes a la PC ni los escribe en archivos o registros. Solo guarda las preferencias y las respuestas rápidas configuradas como opciones de la app.
+La ficha de Escritorio es el único acceso. Se retiraron la pestaña Chats, la pantalla Avisos y el acceso a la agenda y al servicio de notificaciones.
 
-**Prueba de extremo a extremo.** Con el Moto Z2 vinculado, retira el cable, conserva internet y abre WhatsApp desde la ficha del Escritorio. Pide a una cuenta distinta que envíe un mensaje, comprueba que aparece y responde desde el panel. Confirma en el teléfono remitente que llegó la respuesta. Haz una segunda prueba de **Deshacer** antes de que pasen tres segundos.
-
+- En Windows, **Botones y atajos → Escritorio → WhatsApp** permite marcar **Mostrar en Escritorio** y cambiar de lugar con **Subir** o **Bajar**. Si se ocultó, selecciónala en **Biblioteca → Sistema**. Guarda y deja que Android actualice por USB antes de desconectar. Se conserva localmente la última posición recibida. La PC solo envía la posición o la indicación de ocultar la ficha, sin acceso a mensajes, borradores, avisos ni agenda.
 
 ### 3. Soundboard de Discord
 
@@ -274,32 +289,16 @@ Depende de la prueba RPC del punto 3. Los comandos de voz están en la [document
 
 Sin RPC autorizado, mostrar los controles actuales por atajo, sin participantes ni niveles.
 
+Al tocar a Nozomi se reproduce Nozomi_Saludo.webp una vez (1,92 s). Se mantiene el indicador de estado con las animaciones desactivadas.
+
 #### WhatsApp
 
-Referencias: [diseño](docs/design/whatsapp.png) y [componente](docs/design/WhatsAppControlView.jsx) (boceto en React; no usar React). Seguir también el punto 2.
-
-**Implementado en Android.** WhatsApp se abre desde una ficha en la cuadrícula de **acciones** del Escritorio, en la primera página. **No lleva pestaña en la barra superior** ni barra inferior. La ficha muestra cuántos mensajes nuevos hay y la vista tiene un botón **Volver**. La ficha y la vista viven en Android y funcionan sin la PC conectada.
-
-**Composición.** Cápsula de Nozomi a la izquierda, panel de vidrio aguamarina de chats al centro y panel de conversación a la derecha, con el encabezado actual de Stream Deck. Volver y Mensaje nuevo están en el encabezado de la lista. El avatar y el nombre identifican el chat abierto.
-
-| Elemento del diseño | En la app |
-| --- | --- |
-| Chats, nombres, horas y mensajes | Notificaciones de WhatsApp recibidas. Los del boceto y del `.jsx` son de ejemplo. |
-| Buscar | Filtra solo los chats recibidos. |
-| Fotos | Icono de la notificación. Si falta, se muestran iniciales sin símbolos. |
-| Número verde | Mensajes recibidos que no se han abierto en el panel. |
-| Burbujas propias | Solo las respuestas enviadas desde el panel. |
-| «Online» y botones de llamada | Sin fuente: ocultar. |
-| Respuestas rápidas | Las seis del diseño como valores iniciales, editables en Ajustes. Un toque envía al chat abierto, con 3 segundos para **Deshacer**. |
-| Campo y **Send** | Abren el compositor de pantalla completa si la notificación ofrece `RemoteInput`. En caso contrario, la vista explica el motivo y permite abrir WhatsApp oficial. |
-| Micrófono, adjuntar y emoji | Ocultar. Los emojis salen del teclado. |
-| Mensaje nuevo (no está en el diseño) | Botón en la lista de chats, con el enlace `wa.me` del punto 2. |
-
-El compositor deja el campo y la acción principal arriba cuando aparece el teclado horizontal. La lista muestra al menos cuatro chats y puede desplazarse. Las seis respuestas rápidas forman dos filas de tres sin desplazamiento. En esta vista los botones compactos y las fichas pueden medir 36 px.
+El panel conserva la cápsula, la lista y la conversación del [diseño](docs/design/whatsapp.png). La ficha local usa el mismo recurso verde en el editor y Android. Consulta el apartado 2 para permisos y límites de la versión actual.
 
 ## Código
 
 - `panel/` contiene la interfaz compartida, la imagen frontal de Nozomi y el modo demo.
 - `android/` contiene la app Android y el puente local USB.
 - `windows/` contiene el editor, el servicio de Windows, la integración OBS WebSocket y la configuración local.
-- `tests/smoke.py` ejecuta las pruebas automatizadas con Windows real y OBS simulado.
+- `tests/smoke.py` ejecuta las pruebas automatizadas con Windows real y OBS simulado. El servidor de prueba usa 43172 para evitar interferir con el vínculo USB real en 43170. Comprueba también la visibilidad y posición de la ficha local.
+- Abre `tests/whatsapp.html` en un perfil de navegador temporal para simular dos conversaciones sin WhatsApp ni datos reales. El título cambia a «WhatsApp OK» al verificar privacidad, texto ausente, búsqueda, borradores, selección, respuesta simulada y posición de la ficha sin conexión.
