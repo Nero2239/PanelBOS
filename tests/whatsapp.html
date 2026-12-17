@@ -9,7 +9,8 @@
 <main id="phonebox"></main>
 <script>
 const calls = [];
-window.PhoneBoxWhatsApp = { web(top,left) { calls.push({top,left}); } };
+let site = null;
+window.PhoneBoxWhatsApp = { prepare(left, enabled) { site = enabled; }, web(top,left) { calls.push({top,left}); } };
 </script>
 <script src="icons.js"></script>
 <script src="panel.js"></script>
@@ -27,5 +28,14 @@ check(!window.phoneBoxWhatsAppBack(),'sin pantalla intermedia');
 tile.click();
 $('clock-tab').click();
 check(calls.length===4 && !calls[3].top && !$('standby').hidden,'paso a reloj');
+
+const option = [...document.querySelectorAll('#settings-dialog label')].find(el => el.textContent.includes('Precargar WhatsApp')).querySelector('input');
+option.checked = false;
+option.onchange();
+check(site === false, 'preparar solo motor');
+option.click();
+check(site === true, 'precargar sitio');
+option.click();
+check(site === false, 'cancelar precarga');
 document.title='WhatsApp OK';
 </script></html>

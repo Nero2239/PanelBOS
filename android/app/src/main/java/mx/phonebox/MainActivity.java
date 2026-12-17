@@ -117,10 +117,12 @@ public final class MainActivity extends ComponentActivity {
         super.onResume();
         resumed = true;
         aeroPanel.setForegroundActive(true);
+        scheduleWhatsApp();
     }
 
     @Override protected void onPause() {
         resumed = false;
+        view.removeCallbacks(prepareWhatsApp);
         aeroPanel.setForegroundActive(false);
         microphone.stop();
         super.onPause();
@@ -132,13 +134,53 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private WhatsAppWebPane pane;
+    private boolean preloadSite, prepared;
+    private int webLeft = -1;
+    private final Runnable prepareWhatsApp = () -> {
+        if (!resumed || destroyed || pane != null || prepared || webLeft < 0) return;
+        prepared = true;
+        WhatsAppWebPane.prepare(this, webLeft, preloadSite);
+    };
+
+    void configureWeb(int left, boolean site) {
+        if (destroyed) return;
+        if (site != preloadSite || left < 0) {
+            WhatsAppWebPane.releaseIdle();
+            prepared = false;
+        }
+        preloadSite = site;
+        webLeft = left;
+        scheduleWhatsApp();
+    }
+
+    private void scheduleWhatsApp() {
+        view.removeCallbacks(prepareWhatsApp);
+        if (trace && getIntent().getBooleanExtra("coldWeb", false)) return;
+        if (resumed && !prepared && webLeft >= 0 && pane == null)
+            view.postDelayed(prepareWhatsApp, 2500);
+    }
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            view.removeCallbacks(prepareWhatsApp);
+            WhatsAppWebPane.releaseIdle();
+        }
+    }
+
+    @Override public void onLowMemory() {
+        super.onLowMemory();
+        WhatsAppWebPane.releaseIdle();
+    }
 
     void showWeb(int headerPx, int leftPx) {
         if (destroyed || (!resumed && headerPx > 0)) return;
         if (headerPx > 0 && pane == null) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             microphone.stop();
-            pane = new WhatsAppWebPane(this, Math.min(headerPx, view.getHeight()/3), Math.max(0, Math.min(leftPx, view.getWidth()/3)));
+            prepared = true;
+            view.removeCallbacks(prepareWhatsApp);
+            pane = new WhatsAppWebPane(this, Math.min(headerPx, view.getHeight()/3), Math.max(0, Math.min(leftPx, view.getWidth()/3)), trace);
         } else if (headerPx == 0 && pane != null) {
             pane.close();
             pane = null;

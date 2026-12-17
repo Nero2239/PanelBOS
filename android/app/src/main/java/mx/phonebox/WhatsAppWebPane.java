@@ -97,11 +97,82 @@ final class WhatsAppWebPane {
     // Solo en el proceso web. No retener la Activity ni sus controles al volver.
     private static final android.os.Handler timer = new android.os.Handler(android.os.Looper.getMainLooper());
     private static GeckoResult<WebExtension> inputPolicy;
-    private static GeckoSession warm;
-    private static final Runnable expire = () -> {
-        if (warm != null && warm.isOpen()) warm.close();
+    private static final long KEEP_MS = 15 * 60_000L;
+    private static Page warm;
+    static void releaseIdle() {
+        timer.removeCallbacks(expire);
+        Page old = warm;
         warm = null;
-    };
+        if (old != null && old.session.isOpen()) old.session.close();
+    }
+    private static final Runnable expire = WhatsAppWebPane::releaseIdle;
+
+    private static boolean memoryAvailable(Activity host) {
+        var manager = host.getSystemService(android.app.ActivityManager.class);
+        var info = new android.app.ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(info);
+        return !manager.isLowRamDevice() && !info.lowMemory && info.availMem > info.threshold + 256L * 1024 * 1024;
+    }
+
+    // Nunca guardar una vista, permiso o referencia a la actividad en una página inactiva.
+    private static final class Page implements GeckoSession.ProgressDelegate {
+        final GeckoSession session = new GeckoSession(new GeckoSessionSettings.Builder()
+            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
+            .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_DESKTOP).build());
+        boolean started, ready, failed;
+        long traceStart;
+        Button indicator;
+
+        Page() {
+            session.setNavigationDelegate(navigation);
+            session.setProgressDelegate(this);
+            session.open(runtime);
+        }
+
+        void start() {
+            if (started) return;
+            started = true;
+            inputPolicy.accept(extension -> load(), error -> load());
+        }
+
+        void load() {
+            if (!session.isOpen()) return;
+            failed = ready = false;
+            update();
+            session.loadUri(URL);
+        }
+
+        @Override public void onPageStop(GeckoSession current, boolean success) {
+            if (!started) return;
+            if (traceStart > 0) android.util.Log.i("AeroWebTime", "pageStop success=" + success +
+                " ms=" + (android.os.SystemClock.elapsedRealtime() - traceStart));
+            ready = success;
+            failed = !success;
+            update();
+            if (warm == this) {
+                if (failed) releaseIdle();
+                else current.setActive(false);
+            }
+        }
+
+        void update() {
+            if (indicator == null) return;
+            indicator.setVisibility(ready ? android.view.View.GONE : android.view.View.VISIBLE);
+            indicator.setEnabled(failed);
+            indicator.setText(failed ? "Reintentar WhatsApp Web" : "Cargando WhatsApp Web…");
+        }
+    }
+
+    static void prepare(Activity host, int left, boolean loadSite) {
+        if (warm != null && warm.session.isOpen()) return;
+        if (!memoryAvailable(host) || host.getSystemService(android.os.PowerManager.class).isPowerSaveMode()) return;
+        initEngine(host, left);
+        warm = new Page();
+        timer.removeCallbacks(expire);
+        timer.postDelayed(expire, KEEP_MS);
+        if (loadSite) warm.start();
+        else warm.session.setActive(false);
+    }
     private static final GeckoSession.NavigationDelegate navigation = new GeckoSession.NavigationDelegate() {
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession current, LoadRequest request) {
                 Uri uri = Uri.parse(request.uri);
@@ -115,8 +186,8 @@ final class WhatsAppWebPane {
     private FilePrompt prompt;
     private GeckoResult<PromptResponse> pending;
 
-    WhatsAppWebPane(Activity host, int top, int left) {
-        this.host = host;
+    private Page page;
+    private static void initEngine(Activity host, int left) {
         if (runtime == null) {
             // Dimensionar el escritorio web en función del ancho físico y la densidad.
             var display = host.getResources().getDisplayMetrics();
@@ -130,6 +201,13 @@ final class WhatsAppWebPane {
             inputPolicy = runtime.getWebExtensionController().ensureBuiltIn(
                 "resource://android/assets/keyboard/", "keyboard@streamdeck.local");
         }
+    }
+
+    WhatsAppWebPane(Activity host, int top, int left, boolean trace) {
+        final long start = android.os.SystemClock.elapsedRealtime();
+        this.host = host;
+        boolean cold = runtime == null;
+        initEngine(host, left);
         layout = new android.widget.FrameLayout(host);
 
         surface = new GeckoView(host) {
@@ -156,20 +234,25 @@ final class WhatsAppWebPane {
         });
         host.addContentView(layout, new android.widget.FrameLayout.LayoutParams(-1,-1));
         timer.removeCallbacks(expire);
-        boolean reuse = warm != null && warm.isOpen();
-        session = reuse ? warm : new GeckoSession(new GeckoSessionSettings.Builder()
-            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
-            .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_DESKTOP).build());
-        status.setOnClickListener(v -> session.loadUri(URL));
-        session.setNavigationDelegate(navigation);
+        page = warm != null && warm.session.isOpen() ? warm : new Page();
+        warm = null;
+        session = page.session;
+        page.indicator = status;
+        status.setOnClickListener(v -> page.load());
+        page.update();
         session.setPermissionDelegate(permissions);
-        session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
-            @Override public void onPageStop(GeckoSession current, boolean success) {
-                status.setVisibility(success ? android.view.View.GONE : android.view.View.VISIBLE);
-                status.setEnabled(!success);
-                status.setText("Reintentar WhatsApp Web");
-            }
-        });
+        if (trace) {
+            page.traceStart = start;
+            String mode = cold ? "cold" : page.ready ? "cached" : page.started ? "loading" : "engine";
+            session.setContentDelegate(new GeckoSession.ContentDelegate() {
+                private void timing(String event) {
+                    android.util.Log.i("AeroWebTime", mode + " " + event + " ms=" +
+                        (android.os.SystemClock.elapsedRealtime() - start));
+                }
+                @Override public void onFirstComposite(GeckoSession current) { timing("frame"); }
+                @Override public void onFirstContentfulPaint(GeckoSession current) { timing("paint"); }
+            });
+        }
         session.setPromptDelegate(new PromptDelegate() {
             @Override public GeckoResult<PromptResponse> onFilePrompt(GeckoSession current, FilePrompt request) {
                 if (pending != null) return GeckoResult.fromValue(request.dismiss());
@@ -188,19 +271,9 @@ final class WhatsAppWebPane {
                 return pending;
             }
         });
-        warm = null;
-        if (!reuse) session.open(runtime);
         surface.setSession(session);
-        if (reuse) {
-            status.setVisibility(android.view.View.GONE);
-            session.setActive(true);
-        } else {
-            inputPolicy.accept(extension -> loadIfOpen(), error -> loadIfOpen());
-        }
-    }
-
-    private void loadIfOpen() {
-        if (layout.isAttachedToWindow() && !host.isFinishing() && !host.isDestroyed() && session.isOpen()) session.loadUri(URL);
+        session.setActive(true);
+        page.start();
     }
 
     void onActivityResult(int request, int result, Intent data) {
@@ -223,19 +296,21 @@ final class WhatsAppWebPane {
         cameraRequest = null;
         if (cameraDialog != null) cameraDialog.cancel();
         if (pending != null) pending.complete(prompt.dismiss());
+        page.traceStart = 0;
+        page.indicator = null;
         if (surface != null) surface.releaseSession();
         if (session != null && session.isOpen()) {
             session.setActive(false);
             session.setPermissionDelegate(null);
             session.setPromptDelegate(null);
-            session.setProgressDelegate(null);
+            session.setContentDelegate(null);
             // La restricción de origen también se mantiene durante la pausa.
             timer.removeCallbacks(expire);
             expire.run();
-            if (cameraUsed) session.close();
+            if (cameraUsed || page.failed || !page.started || !memoryAvailable(host)) session.close();
             else {
-                warm = session;
-                timer.postDelayed(expire, 120_000);
+                warm = page;
+                timer.postDelayed(expire, KEEP_MS);
             }
         }
         ((android.view.ViewGroup)layout.getParent()).removeView(layout);

@@ -7,6 +7,10 @@ final class WhatsAppBridge {
     private final MainActivity activity;
     WhatsAppBridge(MainActivity activity) { this.activity = activity; }
 
+    @JavascriptInterface public void prepare(int left, boolean site) {
+        activity.runOnUiThread(() -> activity.configureWeb(left, site));
+    }
+
     @JavascriptInterface public void web(int top, int left) {
         activity.runOnUiThread(() -> activity.showWeb(top, left));
     }
