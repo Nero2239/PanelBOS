@@ -35,6 +35,8 @@ sealed class EditorForm : Form
 
     readonly Controller controller;
     readonly Pairing pairing;
+    readonly SpotifyLibrary spotify;
+    readonly Label spotifyLink = new() { AutoSize = true };
     readonly ComboBox profile = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220, AccessibleName = "Perfil" };
     readonly Dictionary<string, EditorTheme.Tile> tiles = new(StringComparer.Ordinal);
     readonly Panel fields = new() { AutoScroll = true, BackColor = EditorTheme.Panel };
@@ -45,6 +47,7 @@ sealed class EditorForm : Form
     readonly Button add, remove, up, down, test, discard, save;
     readonly System.Windows.Forms.Timer countdown = new() { Interval = 1000 };
     readonly System.Windows.Forms.Timer refresh = new() { Interval = 2000 };
+    readonly System.Windows.Forms.Timer aero = new() { Interval = 100 };
     Settings draft;
     ObsCatalog catalog = new([], []);
     string selected = "";
@@ -52,10 +55,11 @@ sealed class EditorForm : Form
     int seconds;
     PanelButton? testing;
 
-    public EditorForm(Controller controller, Pairing pairing, UsbMicrophone microphone)
+    public EditorForm(Controller controller, Pairing pairing, UsbMicrophone microphone, SpotifyLibrary spotify)
     {
         this.controller = controller;
         this.pairing = pairing;
+        this.spotify = spotify;
         mic = microphone;
         draft = controller.Config;
         Text = "Stream Deck · Editor";
@@ -97,16 +101,31 @@ sealed class EditorForm : Form
         };
         countdown.Tick += async (_, _) => await TestTick();
         refresh.Tick += (_, _) => ShowStatus();
+        aero.Tick += (_, _) =>
+        {
+            if (!Visible || WindowState == FormWindowState.Minimized || !SystemInformation.IsMenuAnimationEnabled) return;
+            header.Invalidate();
+            if (host.Controls[0]!.Visible)
+            {
+                capsule.Invalidate();
+                board.Invalidate();
+                inspector.Invalidate();
+                library.Invalidate();
+            }
+            else if (host.Controls.Cast<Control>().FirstOrDefault(page => page.Visible)?.Controls[0] is EditorTheme.Flow flow)
+                flow.Invalidate();
+        };
         FormClosing += HideOnClose;
         profile.SelectedIndex = 0;
         ShowStatus();
         refresh.Start();
+        aero.Start();
         Say("Selecciona una acción para editarla. Usa Probar para ejecutarla.");
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { countdown.Dispose(); refresh.Dispose(); icons.Dispose(); }
+        if (disposing) { countdown.Dispose(); refresh.Dispose(); aero.Dispose(); icons.Dispose(); }
         base.Dispose(disposing);
     }
 
@@ -132,7 +151,7 @@ sealed class EditorForm : Form
 
     void BuildPages()
     {
-        Panel[] pages = [ButtonsPage(), PhonePage(), ObsPage(), new MicrophonePage(mic), WindowsPage()];
+        Panel[] pages = [ButtonsPage(), PhonePage(), ObsPage(), new MicrophonePage(mic), SpotifyPage(), WindowsPage()];
         foreach (var page in pages)
         {
             var body = page;
@@ -166,7 +185,7 @@ sealed class EditorForm : Form
         header.SetBounds(U(10), U(6), w, U(80));
         host.SetBounds(U(10), U(94), w, ClientSize.Height - U(122));
         int start = Math.Min(U(440), w - U(760));
-        int width = (w - start - U(14)) / 5;
+        int width = (w - start - U(14)) / Math.Max(1, nav.Count);
         for (int i = 0; i < nav.Count; i++)
             nav[i].SetBounds(start + i * width, U(19), width - U(7), U(42));
         var left = Math.Clamp(w * 23 / 100, U(220), U(310));
@@ -333,6 +352,43 @@ sealed class EditorForm : Form
             new Label { AutoSize = true, Text = "Habilita el servidor WebSocket en Herramientas de OBS." });
     }
 
+    Panel SpotifyPage()
+    {
+        var clientId = new TextBox { Text = spotify.ClientId, MaxLength = 32, Width = 345 };
+        var device = new TextBox { Text = spotify.DeviceName, MaxLength = 120, Width = 345 };
+        var callback = new TextBox { Text = spotify.RedirectUri, ReadOnly = true, Width = 345 };
+        var connect = MakeButton("Vincular Spotify", async () =>
+        {
+            try { await spotify.Begin(clientId.Text, device.Text); }
+            catch (Exception ex) when (SaveFailure(ex)) { Warn(ex.Message); }
+        });
+        var unlink = MakeButton("Desvincular", async () =>
+        {
+            try { await spotify.Unlink(); ShowStatus(); }
+            catch (Exception ex) when (SaveFailure(ex)) { Warn(ex.Message); }
+        });
+        var dashboard = MakeButton("Abrir panel de desarrolladores de Spotify", () => Guarded(() =>
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://developer.spotify.com/dashboard")
+                { UseShellExecute = true })));
+        return Page("Spotify", spotifyLink,
+            new Label { AutoSize = true, Text = "Client ID de tu aplicación de Spotify" }, clientId,
+            new Label { AutoSize = true, Text = "Nombre de esta PC en el selector de dispositivos de Spotify" }, device,
+            new Label { AutoSize = true, Text = "URI de redirección para registrar en Spotify" }, callback,
+            Row(connect, unlink),
+            new Label { AutoSize = true, Text = "Cómo vincular Spotify al teléfono" },
+            dashboard,
+            new Label { AutoSize = true, MaximumSize = new Size(620, 0), Text =
+                "1. En el panel de desarrolladores, inicia sesión con tu cuenta Spotify Premium. Pulsa Create app, nómbrala PhoneBox y selecciona Web API si aparece." },
+            new Label { AutoSize = true, MaximumSize = new Size(620, 0), Text =
+                $"2. Copia {spotify.RedirectUri} en Redirect URI. Guarda y pega el Client ID de Settings en el campo de arriba." },
+            new Label { AutoSize = true, MaximumSize = new Size(620, 0), Text =
+                "3. Abre Spotify en esta PC. Copia el nombre de la PC tal como aparece en Conectar a un dispositivo. Pulsa Vincular Spotify y acepta en el navegador." },
+            new Label { AutoSize = true, MaximumSize = new Size(620, 0), Text =
+                "4. Conecta el teléfono por USB. En PhoneBox abre Spotify, pulsa Revisar vínculo si aparece y prueba Buscar o Mis playlists." },
+            new Label { AutoSize = true, MaximumSize = new Size(620, 0), Text =
+                "Si Spotify ya estaba vinculado, pulsa Vincular Spotify de nuevo para autorizar el historial de reproducciones." });
+    }
+
     Panel WindowsPage()
     {
         var start = new CheckBox { AutoSize = true, Text = "Iniciar con Windows" };
@@ -363,7 +419,7 @@ sealed class EditorForm : Form
     static Panel Page(string title, params Control[] controls)
     {
         var page = new Panel { Text = title };
-        var flow = new FlowLayoutPanel
+        var flow = new EditorTheme.Flow
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.TopDown,
@@ -887,6 +943,7 @@ sealed class EditorForm : Form
 
     void ShowStatus()
     {
+        spotifyLink.Text = spotify.Linked ? "Cuenta de Spotify vinculada" : "Vincula Spotify para buscar y reproducir playlists desde Android.";
         if (!Visible && IsHandleCreated) return;
         header.Linked = controller.UsbActive;
         header.Invalidate();

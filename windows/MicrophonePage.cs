@@ -16,7 +16,7 @@ sealed class MicrophonePage : Panel
     internal MicrophonePage(UsbMicrophone microphone)
     {
         Text = "Micrófono USB"; this.microphone = microphone;
-        var content = new FlowLayoutPanel
+        var content = new EditorTheme.Flow
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.TopDown,

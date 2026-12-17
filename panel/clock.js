@@ -7,7 +7,7 @@
     <section id="standby" hidden>
       <section class="ice time-panel">
         <h2><i class="watch"></i> Reloj <small>24 h</small></h2>
-        <div class="bezel"><time id="local-clock"></time><div id="local-date"></div></div>
+        <div class="bezel"><time id="local-clock"><span id="clock-hours"></span><span id="clock-colon">:</span><span id="clock-minutes"></span></time><div id="local-date"></div></div>
         <img id="clock-mascot" src="nozomi-clock.png" alt="Nozomi">
       </section>
       <section class="ice sound-panel">
@@ -45,7 +45,8 @@
     clearTimeout(timer);
     if ($('standby').hidden || document.hidden) return;
     const now = new Date();
-    setText('local-clock', [now.getHours(),now.getMinutes()].map(n => String(n).padStart(2,'0')).join(':'));
+    setText('clock-hours', String(now.getHours()).padStart(2,'0'));
+    setText('clock-minutes', String(now.getMinutes()).padStart(2,'0'));
     const date = day.format(now);
     setText('local-date',date[0].toUpperCase()+date.slice(1));
     timer = setTimeout(tick, 60000 - now.getTime() % 60000 + 10);
@@ -72,7 +73,9 @@
     const chats = shell.dataset.whatsapp === 'open';
     const open = !$('standby').hidden;
     for (const name of [...Object.keys(names),'clock']) {
-      $(name+'-tab').setAttribute('aria-pressed', String(name === (open ? 'clock' : chats ? 'chats' : prefs.profile)));
+      const tab = $(name+'-tab');
+      const selected = String(name === (open ? 'clock' : chats ? 'chats' : prefs.profile));
+      if (tab.getAttribute('aria-pressed') !== selected) tab.setAttribute('aria-pressed', selected);
     }
     if (!open) return;
     $('clock-mascot').hidden = !prefs.mascot;
@@ -86,7 +89,11 @@
     const src = track.coverId && track.coverId === coverCache.id && coverCache.data;
     art.hidden = !src;
     if (src && art.getAttribute('src') !== src) art.src = src;
-    for (const key of Object.keys(actions)) $('clock-'+key).disabled = !canUse(actions[key]());
+    for (const key of Object.keys(actions)) {
+      const button = $('clock-'+key);
+      const disabled = !canUse(actions[key]());
+      if (button.disabled !== disabled) button.disabled = disabled;
+    }
     const toggle = $('clock-toggle');
     paintIcon(toggle, playing ? 'pause' : 'play');
     toggle.title = playing ? 'Pausar' : 'Reproducir';

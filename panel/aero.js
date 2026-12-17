@@ -1,18 +1,29 @@
 // Solo comunica geometría local y estado visual. No cambia las acciones ni la sesión web.
 (() => {
-  if (!window.AeroDisplay) return;
+  if (!window.AeroDisplay) {
+    const refresh = () => {
+      const motion = prefs.motion && !reducedMotion.matches && !document.hidden;
+      document.documentElement.classList.toggle('aero-background', motion);
+      document.documentElement.classList.toggle('aero-demo', motion);
+    };
+    document.addEventListener('visibilitychange', refresh);
+    reducedMotion.addListener(refresh);
+    window.refreshAero = refresh;
+    refresh();
+    return;
+  }
   const shell = $('phonebox');
   const portrait = shell.querySelector('.portrait');
   const lift = document.createElement('span');
   lift.className = 'aero-lift';
   portrait.parentNode.insertBefore(lift,portrait);
   lift.appendChild(portrait);
-  let last = '', scheduled = false;
+  let last = '', scheduled = false, foreground = true;
   function place() {
     scheduled = false;
     const page = shell.classList.contains('clock-open') ? 'clock'
       : shell.dataset.whatsapp || prefs.profile;
-    const motion = prefs.motion && !reducedMotion.matches && !document.hidden && !document.querySelector('dialog[open]');
+    const motion = prefs.motion && !reducedMotion.matches && !document.hidden && foreground && !shell.querySelector('#spotify-order[open]');
     const playing = spotifyStatus().status === 'playing';
     const talking = !$('microphone-indicator').hidden;
     const boxes = {}, levels = {};
@@ -27,7 +38,7 @@
       box('capsule', $('nozomi'));
       box('seated', $('clock-mascot'));
       box('wave', shell.querySelector('.wave'));
-      shell.querySelectorAll('.glass:not(dialog),.ice').forEach((el,i) => box('panel'+i, el));
+      shell.querySelectorAll('.glass,.ice').forEach((el,i) => box('panel'+i, el));
       shell.querySelectorAll('.tile[data-active="true"]:enabled,.tabs [aria-pressed="true"]').forEach((el,i) => box('glow'+i,el));
       for (const id of ['cpu','ram','gpu','disk','fan']) {
         const meter = $(id+'-track');
@@ -46,7 +57,7 @@
     AeroDisplay.update(scene);
     shell.classList.toggle('aero-motion',motion);
     shell.classList.toggle('aero-playing',playing);
-    document.documentElement.classList.toggle('aero-background',motion);
+    document.documentElement.classList.toggle('aero-background',motion && page !== 'clock');
   }
   function schedule() {
     if (!scheduled) { scheduled = true; requestAnimationFrame(place); }
@@ -56,6 +67,7 @@
   window.addEventListener('resize',schedule);
   document.addEventListener('scroll',schedule,true);
   document.addEventListener('visibilitychange',place);
+  window.setAeroForeground = active => { foreground = active; place(); };
   reducedMotion.addListener(schedule);
   $('clock-mascot').addEventListener('load',schedule);
   window.refreshAero = schedule;

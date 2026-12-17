@@ -1,9 +1,10 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.AspNetCore.DataProtection;
 using PhoneBox;
 
-// El puerto 43171 solo sirve la demostración. La API de configuración existe únicamente para las pruebas.
+// El puerto 43171 sirve la demostración y el retorno local de Spotify. La API de configuración existe únicamente para las pruebas.
 
 // El panel real descarta su vínculo si el servidor de pruebas le responde 401.
 var testApi = Environment.GetEnvironmentVariable("PHONEBOX_TEST_API") == "1";
@@ -22,7 +23,8 @@ if (!ownsInstance)
 var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneBox");
 var overrideDirectory = Environment.GetEnvironmentVariable("PHONEBOX_DATA_DIR");
 if (testApi && string.IsNullOrWhiteSpace(overrideDirectory)) throw new InvalidOperationException("Se necesita un directorio de prueba separado.");
-var store = new LocalStore(string.IsNullOrWhiteSpace(overrideDirectory) ? directory : overrideDirectory);
+var dataDirectory = string.IsNullOrWhiteSpace(overrideDirectory) ? directory : overrideDirectory;
+var store = new LocalStore(dataDirectory);
 // Copia única de los perfiles anteriores antes de que esta versión escriba sobre ellos.
 store.Backup("profiles.json", "profiles.antes-0.2.json");
 var pairing = new Pairing(store);
@@ -30,6 +32,8 @@ var pairing = new Pairing(store);
 var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = [] });
 builder.Configuration.Sources.Clear();
 builder.Logging.AddSimpleConsole(options => options.SingleLine = true);
+// Evita que el registro de peticiones incluya parámetros del retorno OAuth.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.AddServerHeader = false;
@@ -38,6 +42,10 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Listen(IPAddress.Loopback, localPort, listen => listen.Protocols = HttpProtocols.Http1);
 });
 builder.Services.AddSingleton(store);
+builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDirectory, "keys")))
+    .ProtectKeysWithDpapi();
+builder.Services.AddSingleton(services => new SpotifyLibrary(store,
+    services.GetRequiredService<IDataProtectionProvider>(), localUrl + "/spotify/callback"));
 if (!testApi) builder.Services.AddHostedService<UsbConnection>();
 builder.Services.AddSingleton<WindowsSystem>();
 builder.Services.AddSingleton<UsbMicrophone>();
@@ -49,6 +57,7 @@ builder.Services.AddHostedService(services => services.GetRequiredService<Contro
 await using var app = builder.Build();
 var controller = app.Services.GetRequiredService<Controller>();
 var microphone = app.Services.GetRequiredService<UsbMicrophone>();
+var spotifyLibrary = app.Services.GetRequiredService<SpotifyLibrary>();
 var assets = typeof(Controller).Assembly;
 app.Use(async (context, next) =>
 {
@@ -61,6 +70,7 @@ app.Use(async (context, next) =>
     {
         if (request.Host.Value != $"127.0.0.1:{localPort}" ||
             !IPAddress.IsLoopback(connection.RemoteIpAddress!) ||
+            request.Path.StartsWithSegments("/api/spotify/library") ||
             (request.Path.StartsWithSegments("/editor") && request.Method != "GET" &&
              (request.Headers["Origin"] != localUrl || request.Headers["X-PhoneBox-Editor"] != "1")))
         {
@@ -94,7 +104,7 @@ app.Use(async (context, next) =>
     await next(context);
 });
 
-app.MapGet("/panel/{file}", (string file) => file is "demo.html" or "panel.js" or "panel.css" or "clock.js" or "clock.css" or "nozomi-clock.png" or "nozomi.png" or "Nozomi_Saludo.webp" or "icons.js"
+app.MapGet("/panel/{file}", (string file) => file is "demo.html" or "spotify-library.js" or "aero.css" or "aero.js" or "panel.js" or "panel.css" or "clock.js" or "clock.css" or "nozomi-clock.png" or "nozomi.png" or "Nozomi_Saludo.webp" or "icons.js"
     ? Asset("panel/" + file) : Results.NotFound());
 if (testApi)
 {
@@ -113,6 +123,46 @@ if (testApi)
         { return Results.Json(new { error = ex.Message }, statusCode: 400); }
     });
 }
+
+app.MapGet("/spotify/callback", async (HttpContext ctx) =>
+{
+    if (ctx.Connection.LocalPort != localPort) return Results.NotFound();
+    ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+    try
+    {
+        await spotifyLibrary.Complete(ctx.Request.Query["state"], ctx.Request.Query["code"], ctx.RequestAborted);
+        return Results.Text("Spotify vinculado. Puedes cerrar esta pestaña y volver a Stream Deck.");
+    }
+    catch (Exception ex) when (ex is ArgumentException or IOException or HttpRequestException or OperationCanceledException
+        or System.Security.Cryptography.CryptographicException or JsonException)
+    {
+        var message = ex is ArgumentException or IOException ? ex.Message : "No se pudo completar la autorización de Spotify.";
+        return Results.Text(message, statusCode: 400);
+    }
+});
+app.MapGet("/api/spotify/library/status", () => Results.Json(new { linked = spotifyLibrary.Linked, historyAllowed = spotifyLibrary.HistoryAllowed, libraryVersion = 2 }));
+app.MapPost("/api/spotify/library/search", (SpotifySearch query, CancellationToken stop) =>
+    SpotifyResult(async () => Results.Json(await spotifyLibrary.Search(query.Query, stop))));
+app.MapPost("/api/spotify/library/playlists", (SpotifyPage page, CancellationToken stop) =>
+    SpotifyResult(async () => Results.Json(await spotifyLibrary.Playlists(page.Offset, stop))));
+app.MapPost("/api/spotify/library/playlist-tracks", (SpotifyTracks page, CancellationToken stop) =>
+    SpotifyResult(async () => Results.Json(await spotifyLibrary.PlaylistTracks(page.Id, page.Offset, stop))));
+app.MapGet("/api/spotify/library/recent", (CancellationToken stop) =>
+    SpotifyResult(async () => Results.Json(await spotifyLibrary.Recent(stop))));
+app.MapPost("/api/spotify/library/open", (SpotifySelection selection) =>
+    SpotifyResult(() =>
+    {
+        spotifyLibrary.Open(selection);
+        return Task.FromResult(Results.Json(new { message = "Spotify se abrió en Windows." }));
+    }));
+app.MapGet("/api/spotify/library/art/{id}", (string id, CancellationToken stop) =>
+    SpotifyResult(async () => await spotifyLibrary.Art(id, stop) is { } data ? Results.Json(new { data }) : Results.NotFound()));
+app.MapPost("/api/spotify/library/play", (SpotifySelection selection, CancellationToken stop) =>
+    SpotifyResult(async () =>
+    {
+        await spotifyLibrary.Play(selection, stop);
+        return Results.Json(new { message = "Spotify aceptó la solicitud." });
+    }));
 
 app.MapPost("/api/pair", (PairCode request) => pairing.Pair(request.Code) is { } token
     ? Results.Json(new { token }) : Results.Json(new { error = "Código incorrecto, usado o vencido. Genera otro en Windows." }, statusCode: 403));
@@ -142,7 +192,7 @@ var window = new Thread(() =>
     System.Windows.Forms.Application.SetHighDpiMode(HighDpiMode.SystemAware);
     System.Windows.Forms.Application.EnableVisualStyles();
     System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
-    using var tray = new TrayContext(controller, pairing, openRequested, microphone);
+    using var tray = new TrayContext(controller, pairing, openRequested, microphone, spotifyLibrary);
     if (!fromStartup) openRequested.Set();
     System.Windows.Forms.Application.Run(tray);
 });
@@ -173,4 +223,16 @@ IResult Asset(string name)
     return Results.Stream(stream, type);
 }
 
+static async Task<IResult> SpotifyResult(Func<Task<IResult>> run)
+{
+    try { return await run(); }
+    catch (Exception ex) when (ex is ArgumentException or IOException)
+    { return Results.Json(new { error = ex.Message }, statusCode: 400); }
+    catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException or KeyNotFoundException)
+    { return Results.Json(new { error = "Spotify no respondió a tiempo o devolvió datos inesperados." }, statusCode: 502); }
+}
+
 record PairCode(string? Code);
+record SpotifySearch(string? Query);
+record SpotifyPage(int Offset);
+record SpotifyTracks(string? Id, int Offset);

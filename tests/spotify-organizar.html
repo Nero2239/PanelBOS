@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf-8"><title>Spotify</title>
+<main><div></div><section id="controls-scroll"></section></main>
+<script>
+const $ = id => document.getElementById(id), demo = false, link = 'usb',
+  prefs = {profile:'spotify',token:'test-library-only'}, icon = () => '';
+const pages = [];
+async function request(path, _, data) {
+  if (path.endsWith('/status')) return {status:200,data:{linked:true,libraryVersion:2}};
+  const lists = path.endsWith('/playlists');
+  const total = lists ? 123 : 60, offset = data.offset;
+  if (!lists) pages.push(offset);
+  const items = Array.from({length:Math.min(20,total-offset)}, (_,i) => ({
+    id:String(i+offset),kind:lists?'playlist':'track',detail:'Test',position:i+offset,
+    name:(lists?'List ':'Track ')+(i+offset)
+  }));
+  return {status:200,data:{items,nextOffset:offset+20<total?offset+20:null}};
+}
+</script>
+<script src="../panel/spotify-library.js"></script>
+<script>
+const wait = () => new Promise(resolve => setTimeout(resolve,50));
+function check(condition, label) { if(!condition) throw Error(label); }
+(async()=>{
+  await wait();
+  $('spotify-lists-tab').click();
+  await wait();
+  const ul = $('spotify-library-results');
+  check(ul.children.length===124,'123 playlists + DJ');
+  if (!location.search) ul.lastChild.querySelector('.spotify-entry-pin').click();
+  const pinned = () => ul.querySelector('strong').textContent === 'List 122';
+  check(pinned(),'pin');
+  $('spotify-sort').click();
+  document.querySelector('[data-order="alpha"]').click();
+  check(pinned() && !$('spotify-order').open,'orden');
+  ul.querySelector('strong').click();
+  await wait();
+  const filter = $('spotify-filter');
+  filter.value = 'Track 49';
+  filter.dispatchEvent(new Event('input'));
+  check(!ul.textContent.includes('Track 49'),'primera página');
+  $('spotify-filter-form').querySelector('button').click();
+  await wait();
+  check(pages.join() === '0,20,40' && ul.textContent.includes('Track 49'),'filtro completo');
+  document.title = 'Spotify OK';
+})().catch(e=>document.title='ERROR '+e.message);
+</script>

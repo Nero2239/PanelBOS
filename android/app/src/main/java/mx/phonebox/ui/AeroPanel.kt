@@ -43,6 +43,12 @@ private fun readLayout(json: JSONObject): Layout {
 // Solo geometría y estados visuales del documento local. Nunca se registra en GeckoView.
 class AeroPanel(private val host: ComponentActivity, private val panel: WebView) {
     private var layout by mutableStateOf<Layout?>(null)
+    private var activityVisible by mutableStateOf(false)
+
+    fun setForegroundActive(active: Boolean) {
+        activityVisible = active
+        panel.evaluateJavascript("window.setAeroForeground && window.setAeroForeground($active)", null)
+    }
 
     @JavascriptInterface fun update(raw: String) {
         if (raw.length > 16384) return
@@ -61,22 +67,32 @@ class AeroPanel(private val host: ComponentActivity, private val panel: WebView)
         root.addView(foreground)
         host.setContentView(root)
         backdrop.setContent {
-            val scene = layout
-            val active = scene?.motion == true
+            val scene = layout?.takeIf { it.motion && activityVisible }
+            if (scene?.page == "clock") return@setContent
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(
                 listOf(Color(0xff0a254c), Color(0xff1b658b), Color(0xff12546b))))) {
-                if (active) {
+                if (scene != null) {
                     AeroBubbleCanvas(18, 42, Modifier.fillMaxSize(), .47f)
                     scene.boxes["capsule"]?.let { AeroBubbleCanvas(9, 61, at(it).clipToBounds(), .94f) }
                 }
             }
         }
         foreground.setContent {
-            val scene = layout
-            val active = scene?.motion == true
+            val scene = layout?.takeIf { it.motion && activityVisible }
             // Conservar la instancia y las dimensiones del WebView durante cada transición.
-            LaunchedEffect(scene?.page, active) {
-                if (active) {
+            // En Reloj el fondo es opaco. Reutilizar la textura del panel cuando está estático.
+            val clock = scene?.page == "clock"
+            val cache = clock && scene?.playing == false
+            DisposableEffect(clock, cache) {
+                if (clock) panel.setBackgroundColor(0xff071a30.toInt())
+                if (cache) panel.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+                onDispose {
+                    if (cache) panel.setLayerType(android.view.View.LAYER_TYPE_NONE, null)
+                    if (clock) panel.setBackgroundColor(AndroidColor.TRANSPARENT)
+                }
+            }
+            LaunchedEffect(scene?.page) {
+                if (scene != null) {
                     animate(0f, 1f, animationSpec = spring(.8f, Spring.StiffnessLow)) { value, _ ->
                         panel.scaleX = .96f + .04f * value
                         panel.scaleY = panel.scaleX
@@ -88,7 +104,7 @@ class AeroPanel(private val host: ComponentActivity, private val panel: WebView)
                 panel.scaleY = 1f
             }
             Box(Modifier.fillMaxSize()) {
-                if (active) {
+                if (scene != null) {
                     AnimatedContent(targetState = scene, contentKey = { it.page },
                         transitionSpec = {
                             (fadeIn(tween(240)) + scaleIn(initialScale = .96f,
@@ -112,6 +128,8 @@ private fun at(rect: Rect): Modifier = with(LocalDensity.current) {
 private fun Decorations(scene: Layout) {
     val loop = rememberInfiniteTransition(label = "Cristal")
     Box(Modifier.fillMaxSize()) {
+        // En Reloj no hay cápsula. Combinar las burbujas con el resto de la capa animada.
+        if (scene.page == "clock") AeroBubbleCanvas(18, 42, Modifier.fillMaxSize(), .21f)
         for ((key, rect) in scene.boxes) key(key) {
             val area = at(rect)
             when {

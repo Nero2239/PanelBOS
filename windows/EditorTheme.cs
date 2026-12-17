@@ -230,6 +230,50 @@ static class EditorTheme
         TextRenderer.DrawText(g, glyph, font, r, b.Icon == "record" ? Color.Salmon : Ice, flags);
     }
 
+    // Se reutiliza en las superficies del editor y en las páginas de configuración.
+    internal static void Currents(Graphics graphics, Rectangle bounds, float phase)
+    {
+        if (bounds.Width < 40 || bounds.Height < 40) return;
+        using var current = new Pen(Color.FromArgb(38, 137, 238, 255), 1.4f);
+        using var glow = new Pen(Color.FromArgb(12, 123, 239, 255), 5f);
+        for (int i = 0; i < 3; i++)
+        {
+            float y = bounds.Height * (.56f + i * .11f) + 9f * MathF.Sin(phase + i);
+            var start = new PointF(-8, y);
+            var first = new PointF(bounds.Width * .32f, y + 40);
+            var second = new PointF(bounds.Width * .7f, y - 38);
+            var end = new PointF(bounds.Width + 8, y - 6);
+            graphics.DrawBezier(glow, start, first, second, end);
+            graphics.DrawBezier(current, start, first, second, end);
+        }
+        using var edge = new Pen(Color.FromArgb(46, 180, 247, 255));
+        using var fill = new SolidBrush(Color.FromArgb(16, 168, 248, 255));
+        for (int i = 0; i < 6; i++)
+        {
+            float x = bounds.Width * (.12f + i * .145f) + 6f * MathF.Sin(phase + i);
+            float progress = (phase / (2 * MathF.PI) + i * .173f) % 1f;
+            float y = (1 - progress) * (bounds.Height + 14) - 8;
+            float size = 5 + 4 * (i % 3);
+            graphics.FillEllipse(fill, x, y, size, size);
+            graphics.DrawEllipse(edge, x, y, size, size);
+        }
+    }
+
+    internal static float MotionPhase => (Environment.TickCount64 % 18_000) * (2f * MathF.PI / 18_000);
+
+    internal sealed class Flow : FlowLayoutPanel
+    {
+        public Flow() { DoubleBuffered = true; ResizeRedraw = true; }
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (ClientSize.Width < 2 || ClientSize.Height < 2) return;
+            using var fill = new LinearGradientBrush(ClientRectangle, Panel, Deep, 75f);
+            e.Graphics.FillRectangle(fill, ClientRectangle);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Currents(e.Graphics, ClientRectangle, SystemInformation.IsMenuAnimationEnabled ? MotionPhase : 0f);
+        }
+    }
+
     internal sealed class Surface : Panel
     {
         internal string Title = "";
@@ -258,6 +302,7 @@ static class EditorTheme
             using var halo = new SolidBrush(Color.FromArgb(10, 160, 245, 255));
             g.FillEllipse(halo, -Width / 3, Height / 3, Width, Height);
             g.FillEllipse(halo, Width * 2 / 3, -Height / 2, Width, Height);
+            Currents(g, r, SystemInformation.IsMenuAnimationEnabled ? MotionPhase : 0f);
             var h = Header ? Height : U(37);
             using var reflection = new LinearGradientBrush(new Rectangle(0, 0, Width, h), Color.FromArgb(115, 185, 235, 255), Color.FromArgb(12, 166, 238, 255), 90f);
             g.FillRectangle(reflection, 0, 0, Width, h);

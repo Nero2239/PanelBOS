@@ -29,7 +29,12 @@ setTimeout(() => {
   time+=7200000;
   document.dispatchEvent(new Event('visibilitychange'));
   check($('local-clock').textContent==='02:00','regreso');
-  check(box('clock-mascot').bottom < box('local-clock').top,'piernas');
+  const sprite = box('clock-mascot'), hours = box('clock-hours'), minutes = box('clock-minutes');
+  // Los zapatos quedan en el hueco central, incluso al inclinarse el sprite.
+  const center = sprite.left + sprite.width / 2;
+  check(hours.right < center - sprite.height * .15 && minutes.left > center + sprite.height * .15, 'piernas');
+  check(hours.left > box('local-clock').left && minutes.right < box('local-clock').right, 'ancho');
+  check(hours.bottom <= box('local-date').top, 'fecha');
   check(box('settings').right<=innerWidth && box('clock-mic').bottom<=innerHeight,'límites '+[innerWidth,innerHeight,box('settings').right,box('clock-mic').bottom]);
   check($('clock-tab').getAttribute('aria-pressed')==='true','selección');
   check(!$('clock-mic').disabled,'micrófono');

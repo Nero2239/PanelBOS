@@ -5,6 +5,7 @@ sealed class TrayContext : ApplicationContext
     readonly Controller controller;
     readonly Pairing pairing;
     readonly UsbMicrophone microphone;
+    readonly SpotifyLibrary spotify;
     readonly EventWaitHandle openRequested;
     readonly NotifyIcon tray;
     readonly ContextMenuStrip menu = new();
@@ -12,11 +13,12 @@ sealed class TrayContext : ApplicationContext
     readonly System.Windows.Forms.Timer requests = new() { Interval = 200 };
     EditorForm? editor;
 
-    public TrayContext(Controller controller, Pairing pairing, EventWaitHandle openRequested, UsbMicrophone microphone)
+    public TrayContext(Controller controller, Pairing pairing, EventWaitHandle openRequested, UsbMicrophone microphone, SpotifyLibrary spotify)
     {
         this.controller = controller;
         this.pairing = pairing;
         this.microphone = microphone;
+        this.spotify = spotify;
         this.openRequested = openRequested;
         menu.Items.Add("Abrir editor", null, (_, _) => ShowEditor());
         menu.Items.Add(autostart);
@@ -45,7 +47,7 @@ sealed class TrayContext : ApplicationContext
 
     void ShowEditor()
     {
-        if (editor is null || editor.IsDisposed) editor = new EditorForm(controller, pairing, microphone);
+        if (editor is null || editor.IsDisposed) editor = new EditorForm(controller, pairing, microphone, spotify);
         if (editor.WindowState == FormWindowState.Minimized) editor.WindowState = FormWindowState.Normal;
         if (!editor.Visible) editor.Show();
         if (!IsWindowVisible(editor.Handle)) ShowWindow(editor.Handle, 5);

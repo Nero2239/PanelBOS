@@ -18,3 +18,138 @@ html.aero-background { background:transparent }
 @keyframes turn-record { to { transform:rotate(360deg) } }
 .aero-motion .tile:active,.aero-motion .transport button:active { transform:scale(.96) }
 .aero-motion .tile,.aero-motion .transport button { transition:transform .14s ease-out }
+
+/* La decoración es común al panel local. La página de WhatsApp conserva su WebView aislado. */
+body { position:relative; isolation:isolate }
+body::after {
+  content:""; position:fixed; top:-15%; right:-15%; bottom:-15%; left:-15%; z-index:-1; pointer-events:none;
+  background:
+    radial-gradient(ellipse 73% 23% at 13% 27%,transparent 63%,#81e5ff3d 66%,#b5fbff6b 68%,transparent 73%),
+    radial-gradient(ellipse 99% 22% at 83% 91%,transparent 67%,#54dded4d 69%,#b1f9f851 70%,transparent 76%);
+  transform:rotate(-8deg) scale(1.08)
+}
+.glass {
+  border-color:#91d7f3a3; border-top-color:#e1fbffad;
+  box-shadow:inset 0 1px 0 #e3ffff62,inset 0 0 0 2px #8edfff25,inset 0 -6px 13px #0a405363,
+    0 6px 20px #062b4680;
+}
+.top {
+  background:linear-gradient(180deg,#80c9e3ae,#28688ae6 46%,#124768e0 50%,#26708ab7);
+}
+html.aero-background body::after { animation:aero-currents 13s ease-in-out infinite alternate }
+@keyframes aero-currents {
+  from { transform:translate3d(-3%,-2%,0) rotate(-8deg) scale(1.1); opacity:.65 }
+  to { transform:translate3d(5%,3%,0) rotate(4deg) scale(1.14); opacity:.94 }
+}
+/* En la demostración, Compose no está presente y CSS dibuja unas burbujas de muestra. */
+html.aero-demo { background:#0b2b48 }
+html.aero-demo body::before {
+  background:radial-gradient(circle at 5% 83%,#9deaff80 1px,transparent 5px,#9deaff64 6px,transparent 8px),
+    radial-gradient(circle at 36% 61%,#9deaff80 2px,transparent 7px,#9deaff64 8px,transparent 10px),
+    radial-gradient(circle at 68% 81%,#9deaff80 1px,transparent 4px,#9deaff64 5px,transparent 7px),
+    radial-gradient(circle at 89% 72%,#9deaff80 2px,transparent 7px,#9deaff64 8px,transparent 10px);
+  animation:aero-demo-bubbles 7s linear infinite;
+}
+@keyframes aero-demo-bubbles {
+  0% { transform:translateY(14%);opacity:0 }
+  20%,75% { opacity:.75 }
+  100% { transform:translateY(-38%);opacity:0 }
+}
+@media(prefers-reduced-motion:reduce){
+  html.aero-background body::after,html.aero-demo body::before{animation:none}
+}
+
+.spotify-library{display:flex;flex-direction:column;min-height:0;height:100%}
+.spotify-library>*+*{margin-top:5px}
+.spotify-library-tabs,.spotify-search,.spotify-library-footer{display:flex;align-items:center;flex:none}
+.spotify-library-tabs>*+*,.spotify-search>*+*,.spotify-library-footer>*+*{margin-left:5px}
+.spotify-library-tabs button{flex:1;min-width:0}
+.spotify-library .soft,.spotify-search input{min-height:36px;font-size:clamp(11px,2.3vh,16px)}
+.spotify-library .soft{padding:2px 8px}
+.spotify-library .soft[aria-pressed="true"]{color:#f0fffb;border-color:#b6fff2;background:linear-gradient(#56bda9,#267c76 51%,#155a65 52%,#23888a)}
+.spotify-search input{width:0;flex:1;min-width:0;color:#f5fbff;background:#0b3d59c9;border:1px solid #99d9ee9e;border-radius:10px;padding:4px 8px}
+#spotify-filter-form{flex:1;min-width:0}
+#spotify-filter-form button,#spotify-filter-form:not([hidden])+#spotify-sort{display:grid;place-items:center;flex:0 0 40px;min-width:40px;height:36px;padding:0;margin-left:6px}
+#spotify-filter-form input{height:36px;font-size:12px;padding:0 10px}
+#spotify-filter-form input:focus{border-color:#a7ffff;outline:none;box-shadow:inset 0 2px 5px #042742,0 0 5px #4df2ff80}
+#spotify-filter-form button svg{width:19px;height:19px}
+
+#spotify-filter-form:not([hidden])+#spotify-sort{font-size:0}
+#spotify-filter-form:not([hidden])+#spotify-sort:after{display:none}
+#spotify-filter-form:not([hidden])+#spotify-sort:before{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:18px;height:14px;background:linear-gradient(white,white) left top/100% 2px,linear-gradient(white,white) left center/72% 2px,linear-gradient(white,white) left bottom/44% 2px;background-repeat:no-repeat;filter:drop-shadow(0 1px 1px #05384f)}
+.spotify-library-results{padding:0 2px 2px 0;margin:5px 0 0;list-style:none;min-height:0;flex:1;overflow:auto}
+.spotify-library-results li{display:flex;align-items:center;min-height:48px;margin-bottom:4px;padding:3px 5px;
+  border:1px solid #9edbf07c;border-radius:11px;background:linear-gradient(#4f9abb90,#20628193);
+  box-shadow:inset 0 1px 1px #dcfaff45}
+.spotify-library-results li>*+*{margin-left:7px}
+.spotify-library-results li.spotify-pinned{border-color:#b6fff2}
+.spotify-entry-art{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:7px;
+  color:#aef9e7;background:linear-gradient(140deg,#284d7e,#0d827d);overflow:hidden}
+.spotify-entry-art img{width:100%;height:100%;object-fit:contain}
+.spotify-entry-art.has-spotify-art{border-radius:0;background:transparent}
+.spotify-entry-copy{flex:1;min-width:0}
+button.spotify-entry-copy{padding:0;border:0;background:transparent;text-align:left}
+#spotify-list-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spotify-entry-copy strong,.spotify-entry-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spotify-entry-copy strong{font-size:clamp(11px,2.4vh,17px)}
+.spotify-entry-copy small{color:var(--ice);font-size:clamp(10px,2vh,14px)}
+.spotify-library .spotify-entry-play{display:grid;place-items:center;min-width:44px;width:44px;min-height:44px;padding:0;
+  border-radius:50%;background:linear-gradient(#62cbac,#1d7e73 50%,#12686d 51%,#2aa795)}
+.spotify-entry-play svg{width:18px;height:18px}
+.spotify-library .spotify-entry-open{display:grid;place-items:center;min-width:32px;width:32px;padding:0}
+.spotify-library .spotify-entry-pin{display:grid;place-items:center;min-width:30px;width:30px;padding:0}
+.spotify-entry-pin svg{width:15px;height:15px}
+.spotify-library-footer{justify-content:flex-end}
+.spotify-library-footer .soft{min-height:30px}
+#spotify-library-status:empty{display:none}
+#spotify-library-back{align-self:flex-start;min-height:34px}
+@media(max-height:365px) and (min-width:550px){
+  .spotify-entry-art{width:29px;height:29px}
+  .spotify-library .soft,.spotify-search input{min-height:30px}
+  .spotify-library .spotify-entry-play{min-height:44px}
+  .spotify-library .spotify-entry-pin,.spotify-library .spotify-entry-open{min-width:28px;width:28px}
+  .spotify-library-results li>*+*{margin-left:4px}
+  .spotify-library-footer .soft{min-height:27px}
+}
+
+/* Vista Spotify: carátula centrada y tres controles con tamaños equilibrados. */
+#phonebox[data-profile="spotify"] #spotify-music > .section-head{height:23px;margin-bottom:3px}
+#phonebox[data-profile="spotify"] #spotify-music{flex:1 0 auto}
+#phonebox[data-profile="spotify"] .spotify-card{--cover-size:clamp(46px,calc(30vh - 48px),145px);grid-template-columns:1fr;justify-items:center;text-align:center;gap:4px;background:transparent;border:0;margin:0 0 3px;padding:1px}
+#phonebox[data-profile="spotify"] .cover{width:var(--cover-size);height:var(--cover-size);border-radius:50%;box-shadow:0 0 0 1px #c9faffad,0 0 12px #78ffec49}
+#phonebox[data-profile="spotify"] .wave{flex:0 0 12px;height:12px;margin:0;pointer-events:none}
+#phonebox[data-profile="spotify"] .wave i{flex:0 1 4px;min-width:1px;margin:0 1px}
+#phonebox[data-profile="spotify"] .track-info{max-width:100%;line-height:1.15}
+#phonebox[data-profile="spotify"] #spotify-music input[type="range"]{height:20px}
+#phonebox[data-profile="spotify"] #spotify-music .level-stack{padding:1px 0 0}
+#phonebox[data-profile="spotify"] .metrics{overflow:auto}
+#phonebox[data-profile="spotify"] #media-controls{grid-template-columns:repeat(3,48px);justify-content:center;gap:8px}
+#phonebox[data-profile="spotify"] #media-controls button{border-radius:50%}
+#phonebox[data-profile="spotify"] #media-toggle{background:linear-gradient(#6ff1c4,#288d77 49%,#206e66 50%,#39ae8e);border-color:#abfff0}
+
+@media(max-height:365px){
+  #phonebox[data-profile="spotify"] #spotify-music > .section-head{margin-bottom:1px}
+  #phonebox[data-profile="spotify"] .spotify-card{--cover-size:clamp(40px,calc(30vh - 55px),145px);gap:3px;margin-bottom:1px}
+}
+#spotify-sort,#spotify-order button,.spotify-library .spotify-entry-pin[aria-pressed=true]{
+  border:1px solid #c1f6ffba;color:#efffff;border-radius:11px;
+  background:linear-gradient(#8bcbe8a6,#4085aab5 48%,#1d557c 51%,#277f9a);
+  box-shadow:inset 0 1px 3px #fff9,inset 0 -2px 4px #092c50aa,0 2px 4px #061c38aa;
+  text-shadow:0 1px 2px #00182e
+}
+#spotify-sort{flex:1;min-width:0;font-size:11px;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;position:relative;padding:0 22px 0 9px}
+#spotify-sort:after{content:"";position:absolute;right:9px;top:36%;width:6px;height:6px;border:solid #befaff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#spotify-order{position:fixed;margin:auto;width:270px;padding:10px 13px 14px;border:2px solid #b7ebff;border-radius:18px;
+  background:radial-gradient(ellipse at 90% 0,#64dbda80,transparent 55%),linear-gradient(#438eb4,#15476e 35%,#0a2b4a);
+  box-shadow:inset 0 0 0 2px #23769a,inset 0 2px 8px #fff9,0 8px 22px #001328be}
+#spotify-order::backdrop{background:#00162a9c}
+#spotify-order .dialog-head{padding:0 2px 4px 6px;font-size:16px}
+#spotify-order button{height:38px;min-width:38px;min-height:0;font-size:14px}
+#spotify-order .dialog-head button{font-size:21px;padding:0}
+#spotify-order button[data-order]{width:100%;text-align:left;margin-top:6px;padding:0 14px}
+#spotify-order button[aria-pressed=true],.spotify-library .spotify-entry-pin[aria-pressed=true]{
+ background:linear-gradient(#70eadc,#128e92 48%,#046477 52%,#0fb4ab);
+ border-color:#d5ffff;box-shadow:inset 0 0 5px #b3ffff,0 0 7px #39ffed91}
+#spotify-order button[aria-pressed=true]:after{content:"✓";float:right}
+#spotify-order button:active{transform:translateY(1px);filter:brightness(1.18)}
+#spotify-order button:focus{outline:1px solid #afffff;outline-offset:1px}

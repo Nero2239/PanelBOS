@@ -12,6 +12,7 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -38,8 +39,11 @@ public final class MainActivity extends ComponentActivity {
     private static final String APP_HOST = "phonebox.local";
     private final ExecutorService commands = Executors.newSingleThreadExecutor();
     private final ExecutorService status = Executors.newSingleThreadExecutor();
+    private final ExecutorService spotify = Executors.newSingleThreadExecutor();
+    private final ExecutorService spotifyArt = Executors.newSingleThreadExecutor();
     private static final int RECORD_PERMISSION = 74;
     private WebView view;
+    private AeroPanel aeroPanel;
     private UsbMicrophone microphone;
     private String pendingMicrophoneToken;
     private boolean resumed;
@@ -83,7 +87,7 @@ public final class MainActivity extends ComponentActivity {
                 if (file == null) return missing();
                 var mime = switch (file) {
                     case "/index.html" -> "text/html";
-                    case "/aero.js", "/clock.js", "/panel.js", "/icons.js", "/whatsapp.js" -> "text/javascript";
+                    case "/spotify-library.js", "/aero.js", "/clock.js", "/panel.js", "/icons.js", "/whatsapp.js" -> "text/javascript";
                     case "/aero.css", "/clock.css", "/panel.css", "/whatsapp.css" -> "text/css";
                     case "/Nozomi_Saludo.webp" -> "image/webp";
                     case "/nozomi-clock.png", "/nozomi.png", "/whatsapp.png" -> "image/png";
@@ -98,7 +102,8 @@ public final class MainActivity extends ComponentActivity {
                 }
             }
         });
-        new AeroPanel(this, view).install();
+        aeroPanel = new AeroPanel(this, view);
+        aeroPanel.install();
         view.loadUrl("https://" + APP_HOST + "/index.html");
         immersive();
     }
@@ -111,10 +116,12 @@ public final class MainActivity extends ComponentActivity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        aeroPanel.setForegroundActive(true);
     }
 
     @Override protected void onPause() {
         resumed = false;
+        aeroPanel.setForegroundActive(false);
         microphone.stop();
         super.onPause();
     }
@@ -172,6 +179,8 @@ public final class MainActivity extends ComponentActivity {
         microphone.stop();
         commands.shutdownNow();
         status.shutdownNow();
+        spotify.shutdownNow();
+        spotifyArt.shutdownNow();
         view.removeJavascriptInterface("PhoneBoxWhatsApp");
         view.removeJavascriptInterface("PhoneBoxBridge");
         view.removeJavascriptInterface("AeroDisplay");
@@ -218,6 +227,14 @@ public final class MainActivity extends ComponentActivity {
     private final class Bridge {
         @JavascriptInterface public boolean hasUsbMicrophone() { return true; }
 
+        @JavascriptInterface public void hideKeyboard() {
+            runOnUiThread(() -> {
+                if (destroyed || !resumed) return;
+                var input = getSystemService(InputMethodManager.class);
+                if (input != null) input.hideSoftInputFromWindow(view.getWindowToken(), 0);
+            });
+        }
+
         @JavascriptInterface public void startUsbMicrophone(String token) {
             runOnUiThread(() -> startMicrophone(token));
         }
@@ -236,7 +253,9 @@ public final class MainActivity extends ComponentActivity {
             long queued = SystemClock.elapsedRealtime();
             try {
                 boolean reading = path.equals("/api/state") || path.startsWith("/api/spotify/cover/");
-                (reading ? status : commands).execute(() -> {
+                var executor = path.startsWith("/api/spotify/library/art/") ? spotifyArt
+                    : path.startsWith("/api/spotify/library/") ? spotify : reading ? status : commands;
+                executor.execute(() -> {
                     long start = SystemClock.elapsedRealtime();
                     transmit(id, token, path, payload);
                     if (trace && path.equals("/api/action"))
@@ -252,14 +271,21 @@ public final class MainActivity extends ComponentActivity {
     private void transmit(String id, String token, String path, String payload) {
         HttpURLConnection connection = null;
         try {
-            boolean reading = path.equals("/api/state") || path.matches("/api/spotify/cover/[a-f0-9]{32}");
-            if (!path.equals("/api/pair") && !path.equals("/api/action") && !reading)
+            boolean reading = path.equals("/api/state") || path.matches("/api/spotify/cover/[a-f0-9]{32}")
+                || path.equals("/api/spotify/library/status") || path.equals("/api/spotify/library/recent")
+                || path.matches("/api/spotify/library/art/[a-f0-9]{64}");
+            boolean spotifyRequest = path.equals("/api/spotify/library/search") || path.equals("/api/spotify/library/playlists")
+                || path.equals("/api/spotify/library/play") || path.equals("/api/spotify/library/playlist-tracks")
+                || path.equals("/api/spotify/library/open");
+            if (!path.equals("/api/pair") && !path.equals("/api/action") && !reading && !spotifyRequest)
                 throw new IOException("Ruta no disponible");
             connection = (HttpURLConnection) new URL("http://127.0.0.1:43170" + path).openConnection(Proxy.NO_PROXY);
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
             connection.setConnectTimeout(1200);
-            connection.setReadTimeout(reading ? 1800 : 5400);
+            boolean artRequest = path.startsWith("/api/spotify/library/art/");
+            connection.setReadTimeout(spotifyRequest || path.equals("/api/spotify/library/recent") ? 22000
+                : artRequest ? 9000 : reading ? 1800 : 5400);
             connection.setRequestProperty("Accept", "application/json");
             if (token.matches("[A-F0-9]{64}")) connection.setRequestProperty("Authorization", "Bearer " + token);
             if (!reading) {
@@ -273,7 +299,7 @@ public final class MainActivity extends ComponentActivity {
             }
             int status = connection.getResponseCode();
             try (InputStream input = status < 400 ? connection.getInputStream() : connection.getErrorStream()) {
-                deliver(id, status, input == null ? "" : read(input));
+                deliver(id, status, input == null ? "" : read(input, artRequest ? 196608 : 131072));
             }
         } catch (IOException | IllegalArgumentException exception) {
             deliver(id, 0, "");
@@ -289,12 +315,12 @@ public final class MainActivity extends ComponentActivity {
         });
     }
 
-    private static String read(InputStream input) throws IOException {
+    private static String read(InputStream input, int limit) throws IOException {
         var output = new ByteArrayOutputStream();
         var buffer = new byte[4096];
         int length;
         while ((length = input.read(buffer)) != -1) {
-            if (output.size() + length > 131072) throw new IOException("Respuesta demasiado grande");
+            if (output.size() + length > limit) throw new IOException("Respuesta demasiado grande");
             output.write(buffer, 0, length);
         }
         return new String(output.toByteArray(), StandardCharsets.UTF_8);

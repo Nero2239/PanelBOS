@@ -107,6 +107,21 @@ Abre el cliente de escritorio de Spotify y reproduce una pista para que Windows 
 
 Stream Deck enumera las sesiones multimedia de Windows y compara su identificador con los identificadores de Spotify. La instalación de Microsoft Store usa `SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify`. Las acciones se envían a esa sesión concreta incluso cuando otro reproductor es el activo de Windows. **Abrir Spotify** usa el protocolo local del cliente. [Sesiones multimedia de Windows](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssession).
 
+### Buscar canciones y cambiar de playlist
+
+1. En [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), registra una app Personal y agrega exactamente `http://127.0.0.1:43171/spotify/callback` como URI de redirección. Si vas a vincular otra cuenta, agrégala en **User Management**.
+2. Abre Spotify en Windows. En el editor de Stream Deck, abre **Spotify**, pega el **Client ID** y escribe el nombre de la PC tal como aparece en el selector de dispositivos de Spotify. Pulsa **Vincular cuenta** y completa la autorización en el navegador.
+3. Con el teléfono conectado por USB, abre **Spotify → Buscar**. DJ X va primero, seguido de las canciones fijadas y de hasta 24 canciones o álbumes recientes. Al escribir, puedes buscar canciones, álbumes y playlists. Al enviar una búsqueda se cierra el teclado.
+4. En **Mis playlists**, el panel recorre automáticamente todas las páginas de listas que Spotify devuelve para la cuenta vinculada. El contador corresponde a las listas recibidas, sin sumar el acceso a DJ X. La aplicación oficial puede mostrar además radios, mixes y otras colecciones ausentes de la API. Toca una lista para consultar sus canciones y pulsa la lupa para buscar también en las páginas siguientes. Los botones de reproducción actúan en Spotify en la PC. **DJ X** abre el acceso de Spotify en Windows. **Más controles** muestra los botones configurados en el editor.
+
+Usa el pin de una canción o playlist para priorizarla en el teléfono. Los pines se conservan en el almacenamiento local del panel para ese emparejamiento. El botón de tres líneas abre el menú de orden. Dentro de una playlist puedes buscar por título o artista y ordenar alfabéticamente o por fecha de adición. En **Mis playlists** el orden por fecha se basa en cuándo PhoneBox vio cada lista por primera vez. Spotify sí entrega la fecha de alta de las canciones dentro de una lista y puede omitirla en entradas antiguas. [Playlists guardadas](https://developer.spotify.com/personal/documentation/web-api/reference/get-a-list-of-current-users-playlists) · [Contenido de playlists](https://developer.spotify.com/personal/documentation/web-api/reference/get-playlists-items).
+
+El editor de Windows incluye los pasos en la pestaña **Spotify**. Si ya vinculaste tu cuenta, pulsa **Vincular Spotify** otra vez para autorizar el historial. Las playlists que Spotify restringe pueden abrirse desde el botón con icono de enlace. [Historial de Spotify](https://developer.spotify.com/personal/documentation/web-api/reference/get-recently-played).
+
+Buscar y cargar listas usa la conexión a internet de Windows. Spotify exige Premium para la cuenta propietaria de la app Personal y para iniciar una canción o playlist por la Web API. El Client ID puede guardarse en el editor y la autorización se protege en el perfil de Windows. Los controles de reproducción y volumen existentes siguen usando la sesión local de Spotify. [Acceso Personal](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers) · [Reproducción desde la Web API](https://developer.spotify.com/personal/documentation/web-api/reference/start-a-users-playback).
+
+El fondo Frutiger Aero es compartido por las vistas del panel. En Android puedes desactivar las burbujas y líneas animadas desde **Ajustes**. El marco de Chats usa ese tema y la página embebida mantiene su propia apariencia.
+
 ## Latencia de las acciones
 
 Cifras de la versión 0.1.4; no se han vuelto a medir en 0.2.0.

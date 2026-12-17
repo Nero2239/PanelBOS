@@ -59,7 +59,7 @@ $('phonebox').innerHTML = `
         </div>
       </div>
       <div id="spotify-music" hidden>
-        <div class="section-head">${icon('spotify')}<h2 id="music-title">Spotify</h2></div>
+        <div class="section-head">${icon('spotify')}<h2 id="music-title">En reproducción</h2></div>
         <div id="spotify-card" class="spotify-card">
           <div class="cover">${icon('spotify')}<img id="spotify-art" alt="" hidden></div>
           <div class="track-info">
@@ -67,11 +67,11 @@ $('phonebox').innerHTML = `
             <span id="spotify-status" role="status"></span>
           </div>
         </div>
+        <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div id="spotify-time" hidden>
           <input id="spotify-progress" type="range" min="0" max="100" value="0" aria-label="Posición de la canción">
           <span id="spotify-clock"></span>
         </div>
-        <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="level-stack">${slider('spotify-volume','Volumen de Spotify','speaker')}</div>
       </div>
       <div id="media-controls" class="volume-controls">
@@ -112,7 +112,7 @@ $('phonebox').innerHTML = `
       <button class="icon-btn" id="close-settings" aria-label="Cerrar ajustes">${icon('close')}</button></div>
     <div class="dialog-body">
       <label class="toggle"><input type="checkbox" id="show-nozomi" checked> Mostrar a Nozomi</label>
-      <label class="toggle"><input type="checkbox" id="animate-nozomi" checked> Animaciones de Nozomi</label>
+      <label class="toggle"><input type="checkbox" id="animate-nozomi" checked> Animaciones del panel y Nozomi</label>
       ${demo ? `
         <label for="demo-link">Estado simulado</label>
         <select id="demo-link"><option value="usb">USB</option><option value="offline">PC desconectada</option></select>
@@ -206,7 +206,8 @@ function paintIcon(button, glyph) {
 
 function renderLevel(key, value, muted = false) {
   const input = $(key + '-slider');
-  input.disabled = busy || value == null;
+  const disabled = busy || value == null;
+  if (input.disabled !== disabled) input.disabled = disabled;
   if (input.dataset.editing === 'true') return;
   input.value = value == null ? 0 : value;
   input.style.setProperty('--fill', input.value + '%');
@@ -271,7 +272,7 @@ window.phoneBoxResponse = (id, status, body) => {
   callbacks.delete(id);
   clearTimeout(entry.timeout);
   try { entry.finish({ status, data: body ? JSON.parse(body) : null }); }
-  catch { entry.finish({ status: 0, data: null }); }
+  catch { entry.finish({ status, data: null }); }
 };
 
 function request(path, token, payload) {
@@ -281,7 +282,7 @@ function request(path, token, payload) {
     const timeout = setTimeout(() => {
       callbacks.delete(id);
       resolve({ status: 0, data: null });
-    }, 8500);
+    }, path.startsWith('/api/spotify/library/') ? 23000 : 8500);
     callbacks.set(id, { finish: response => resolve({ ...response, bridge: id }), timeout });
     PhoneBoxBridge.request(id, token, path, payload == null ? '' : JSON.stringify(payload));
   });
@@ -367,11 +368,16 @@ function render() {
 
   setText('link-state', demo ? 'Datos simulados' : linkNames[link]);
   renderMicrophone();
-  for (const key of Object.keys(names)) $(key + '-tab').setAttribute('aria-pressed', String(prefs.profile === key));
+  if (!window.updateClockPanel) for (const key of Object.keys(names)) $(key + '-tab').setAttribute('aria-pressed', String(prefs.profile === key));
 
-  if (window.updateClockPanel) window.updateClockPanel();
+  if (window.updateClockPanel) {
+    window.updateClockPanel();
+    // El resto de la cuadrícula se reconstruye al volver a su perfil.
+    if (!$('standby').hidden) return;
+  }
   $('metrics').dataset.stale = String(!online);
   const spotifyProfile = prefs.profile === 'spotify';
+  if (window.updateSpotifyLibrary) window.updateSpotifyLibrary(spotifyProfile, online);
   $('telemetry').hidden = spotifyProfile;
   $('spotify-music').hidden = !spotifyProfile;
   $('metrics').dataset.profile = prefs.profile;

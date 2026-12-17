@@ -87,18 +87,22 @@ internal fun Gauge(modifier: Modifier, value: Float, fan: Boolean, loop: Infinit
 @Composable
 internal fun MusicWave(modifier: Modifier, playing: Boolean, loop: InfiniteTransition) {
     val energy by animateFloatAsState(if (playing) 1f else 0f, tween(500),label="Reproducción")
-    val phase by loop.animateFloat(0f,1f,infiniteRepeatable(tween(2400,easing=LinearEasing)),label="Frecuencia")
+    val running by remember { derivedStateOf { energy > 0f } }
+    val phase = if (running || playing) loop.animateFloat(0f,1f,
+        infiniteRepeatable(tween(2400,easing=LinearEasing)),label="Frecuencia") else null
+    val path = remember { Path() }
+    val envelope = remember { FloatArray(81) { sin(PI * it / 80).toFloat() } }
     Canvas(modifier) {
         if (energy == 0f) {
             drawLine(CyanGlow.copy(alpha=.6f),Offset(0f,center.y),Offset(size.width,center.y),1.dp.toPx())
             return@Canvas
         }
         for (i in 0..2) {
-            val path = Path()
+            path.rewind()
             for (j in 0..80) {
                 val x = j/80f
-                val y = center.y + size.height * .42f * energy * sin(PI*x).toFloat() *
-                    sin(2*PI*(x*(3+i*.5) + phase*(i+1)) + i).toFloat()
+                val y = center.y + size.height * .42f * energy * envelope[j] *
+                    sin(2*PI*(x*(3+i*.5) + (phase?.value ?: 0f)*(i+1)) + i).toFloat()
                 if (j == 0) path.moveTo(0f,y) else path.lineTo(x*size.width,y)
             }
             drawPath(path,if (i == 0) MintGlow else CyanGlow,alpha=1f/(i+1),style=Stroke(1.3.dp.toPx()))
