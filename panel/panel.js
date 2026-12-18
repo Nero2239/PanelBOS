@@ -75,7 +75,7 @@ $('phonebox').innerHTML = `
         <div class="level-stack">${slider('spotify-volume','Volumen de Spotify','speaker')}</div>
       </div>
       <div id="media-controls" class="volume-controls">
-        ${control('media-previous','Pista anterior','back')}${control('media-toggle','Reproducir o pausar','play')}${control('media-next','Pista siguiente','next')}
+        ${control('media-shuffle','Aleatorio','shuffle')}${control('media-previous','Pista anterior','back')}${control('media-toggle','Reproducir o pausar','play')}${control('media-next','Pista siguiente','next')}${control('media-repeat','Repetir','repeat')}
       </div>
     </section>
     <section class="glass actions" aria-labelledby="actions-title">
@@ -192,6 +192,26 @@ const spotifyOptions = [makeButton('spotify-shuffle','Aleatorio','shuffle'),make
 const cameraButton = makeButton('windows-camera','Cámara de Windows','camera','open');
 const sleepButton = makeButton('system-sleep','Suspender PC','pause');
 let pendingRange = '';
+
+function modeButton(action) {
+  const id = 'spotify-' + action;
+  return (snapshot && snapshot.spotifyButtons || []).find(item => item.action === id) ||
+    spotifyOptions.find(item => item.id === id);
+}
+
+function paintModes(prefix, music) {
+  for (const key of ['shuffle','repeat']) {
+    const button = $(prefix + '-' + key);
+    const enabled = key === 'shuffle' ? music.shuffle === true : ['list','track'].includes(music.repeat);
+    const label = key === 'shuffle' ? 'Aleatorio' : 'Repetir · ' +
+      ({list:'Playlist',track:'Canción',none:'Desactivado'}[music.repeat] || 'No disponible');
+    button.setAttribute('aria-pressed', String(enabled));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.classList.toggle('repeat-one', key === 'repeat' && music.repeat === 'track');
+    button.disabled = !canUse(modeButton(key));
+  }
+}
 
 function profileButton(key, fallback, id) {
   return ((snapshot && snapshot[key]) || fallback).find(button => button.id === id) ||
@@ -398,6 +418,7 @@ function render() {
   renderLevel('volume', online ? system.volume : null, system.muted);
   renderLevel('mic-gain', online ? system.micGain : null);
   const musicControls = spotifyStatus();
+  paintModes('media', musicControls);
   const playing = musicControls.status === 'playing';
   paintIcon($('media-toggle'), playing ? 'pause' : 'play');
   $('media-toggle').setAttribute('aria-label', playing ? 'Pausar Spotify' : 'Reproducir Spotify');
@@ -614,10 +635,10 @@ function feedback(message, confirmed = false) {
   notice.textContent = message;
   notice.hidden = !message;
   clearTimeout(noticeTimer);
-  if (message && message !== 'Enviando…') noticeTimer = setTimeout(() => { notice.hidden = true; }, 2800);
+  if (message) noticeTimer = setTimeout(() => { notice.hidden = true; }, 2800);
   if (!confirmed) return;
   clearTimeout(reactionTimer);
-  reactionLabel = demo ? 'Acción simulada' : 'Acción confirmada';
+  reactionLabel = statusLine();
   $('mascot-panel').dataset.reaction = 'true';
   $('mascot-info').textContent = reactionLabel;
   reactionTimer = setTimeout(() => {
@@ -696,7 +717,7 @@ function simulate(button, intent, value) {
     Object.assign(spotify, { title, artist, duration, position: 0 });
   }
   $('demo-discord').value = discord.status;
-  feedback(button.action === 'open' ? 'Solicitud de apertura simulada.' : 'Acción simulada.', true);
+  feedback('', true);
   render();
 }
 
@@ -740,7 +761,7 @@ async function run(button, confirmed = false, value = null) {
   pollEpoch++;
   busy = true;
   pendingId = button.id;
-  feedback('Enviando…');
+  feedback('');
   render();
   if (tracing) requestAnimationFrame(() => requestAnimationFrame(() => { painted = Math.round(performance.now() - touch); }));
   try {
@@ -751,7 +772,7 @@ async function run(button, confirmed = false, value = null) {
         if (reply.data[source]) snapshot[source] = reply.data[source];
       const unconfirmed = button.action.indexOf('spotify-') === 0 ||
         ['hotkey','discord-mute','discord-deafen','discord-camera','discord-open'].includes(button.action);
-      feedback(reply.data.message, reply.data.ok && !unconfirmed);
+      feedback(reply.data.ok ? '' : reply.data.message, reply.data.ok && !unconfirmed);
       if (tracing) {
         const confirmedMs = Math.round(performance.now() - touch);
         requestAnimationFrame(() => requestAnimationFrame(() =>
@@ -799,6 +820,7 @@ $('end-call').onclick = () => {
   const leave = buttons.find(button => button.action === 'discord-leave');
   if (leave) void run(leave, true);
 };
+for (const mode of ['shuffle','repeat']) $('media-' + mode).onclick = () => run(modeButton(mode));
 for (const action of ['previous','toggle','next'])
   $('media-' + action).onclick = () => run(profileButton('spotifyButtons', spotifyButtons, 'spotify-' + action));
 $('cancel-sleep').onclick = () => $('sleep-dialog').close();

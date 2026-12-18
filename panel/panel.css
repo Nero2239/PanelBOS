@@ -312,3 +312,6 @@ dialog::backdrop{background:#021424ce}
 
 #microphone-indicator{margin-left:4px;padding:1px 4px;border-radius:4px;color:#fff;background:#a41b44;font-size:.75em;font-weight:800}
 #microphone-toggle{min-height:48px}
+/* Evita seleccionar etiquetas con una pulsación larga. */
+html,body,#phonebox *,dialog,dialog *{-webkit-user-select:none;user-select:none}
+body input:not([type=range]),body textarea,body [contenteditable=true]{-webkit-user-select:text!important;user-select:text!important}

@@ -3,13 +3,17 @@
 <script>
 const $ = id => document.getElementById(id), demo = false, link = 'usb',
   prefs = {profile:'spotify',token:'test-library-only'}, icon = () => '';
-const pages = [];
+const pages = [], plays = [];
+let resumePage;
 async function request(path, _, data) {
   if (path.endsWith('/status')) return {status:200,data:{linked:true,libraryVersion:2}};
+  if (path.endsWith('/play')) { plays.push(data); return {status:200}; }
   const lists = path.endsWith('/playlists');
   const total = lists ? 123 : 60, offset = data.offset;
   if (!lists) pages.push(offset);
+  if (!lists && offset === 20 && !resumePage) await new Promise(resolve => { resumePage = resolve; });
   const items = Array.from({length:Math.min(20,total-offset)}, (_,i) => ({
+    addedAt:new Date(Date.UTC(2025,0,i+offset+1)).toISOString(),
     id:String(i+offset),kind:lists?'playlist':'track',detail:'Test',position:i+offset,
     name:(lists?'List ':'Track ')+(i+offset)
   }));
@@ -18,6 +22,7 @@ async function request(path, _, data) {
 </script>
 <script src="../panel/spotify-library.js"></script>
 <script>
+function poll() {}
 const wait = () => new Promise(resolve => setTimeout(resolve,50));
 function check(condition, label) { if(!condition) throw Error(label); }
 (async()=>{
@@ -34,13 +39,54 @@ function check(condition, label) { if(!condition) throw Error(label); }
   check(pinned() && !$('spotify-order').open,'orden');
   ul.querySelector('strong').click();
   await wait();
-  const filter = $('spotify-filter');
+  check(ul.querySelector("strong").textContent === "Track 0","sin fila duplicada");
+  $("spotify-sort").click();
+  document.querySelector("[data-order=new]").click();
+  await wait();
+  check(ul.querySelector("strong").textContent === "Track 19","primera página visible");
+  resumePage();
+  await wait();
+  check(ul.querySelector("strong").textContent === "Track 59","fecha descendente");
+  ul.children[3].querySelector(".spotify-entry-play").click();
+  await wait();
+  check(plays[0].kind === "track" && plays[0].id === "56" && !plays[0].playlistId,"selección exacta");
+  check(plays[0].position === 3 && plays[0].trackIds.length === 60 && plays[0].trackIds.slice(2,5).join() === "57,56,55","cola ordenada");
+  $("spotify-list-back").click();
+  ul.querySelector("strong").click();
+  await wait();
+  check(pages.length === 3 && ul.children.length === 60,"reutilizar sin descargar");
+  const filter = $("spotify-filter");
   filter.value = 'Track 49';
   filter.dispatchEvent(new Event('input'));
-  check(!ul.textContent.includes('Track 49'),'primera página');
-  $('spotify-filter-form').querySelector('button').click();
+  check(ul.children.length === 1,'filtrado');
   await wait();
   check(pages.join() === '0,20,40' && ul.textContent.includes('Track 49'),'filtro completo');
-  document.title = 'Spotify OK';
+  $("spotify-sort").click();
+  document.querySelector("[data-order=original]").click();
+  $("spotify-list-back").click();
+  ul.querySelectorAll(".spotify-entry-pin")[1].parentNode.querySelector("strong").click();
+  await wait();
+  filter.value = "Track 49";
+  filter.dispatchEvent(new Event("input"));
+  check(!ul.textContent.includes("Track 49"),"página inicial independiente");
+  await wait();
+  check(ul.children.length === 1 && ul.textContent.includes("Track 49"),"búsqueda entre páginas");
+  ul.querySelector(".spotify-entry-play").click();
+  await wait();
+  check(plays[1].id === "49" && !plays[1].playlistId,"pista filtrada por ID");
+  check(plays[1].trackIds.join() === "49","cola filtrada");
+  filter.value = "";
+  filter.dispatchEvent(new Event("input"));
+  $("spotify-sort").click();
+  document.querySelector("[data-order=alpha]").click();
+  await wait();
+  ul.children[7].querySelector(".spotify-entry-pin").click();
+  const visible = Array.from(ul.querySelectorAll("strong"), node => node.textContent.slice(6));
+  ul.children[5].querySelector(".spotify-entry-play").click();
+  await wait();
+  check(plays[2].trackIds.join() === visible.join() && plays[2].position === 5 &&
+    plays[2].id === visible[5], "cola alfabética con pin");
+  ul.children[0].querySelector(".spotify-entry-pin").click();
+  document.title = "Spotify OK";
 })().catch(e=>document.title='ERROR '+e.message);
 </script>

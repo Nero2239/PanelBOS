@@ -4,4 +4,12 @@
     <domain-config cleartextTrafficPermitted="true">
         <domain>127.0.0.1</domain>
     </domain-config>
+    <!-- Android 9. https://letsencrypt.org/certs/isrg-root-x2.pem -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain>api.open-meteo.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/isrg_root_x2" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>

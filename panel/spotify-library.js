@@ -14,13 +14,12 @@
         <button type="submit" class="soft">Buscar</button>
       </form>
       <div id="spotify-playlist-header" class="spotify-search" hidden>
-        <button type="button" class="soft" id="spotify-list-back">Volver</button>
+        <button type="button" class="soft" id="spotify-list-back" aria-label="Volver">←</button>
         <strong id="spotify-list-name"></strong>
       </div>
       <div id="spotify-organize" class="spotify-search" hidden>
         <form id="spotify-filter-form" class="spotify-search" role="search" hidden>
           <input id="spotify-filter" type="search" maxlength="120" placeholder="Filtrar canciones" aria-label="Buscar dentro de la playlist" autocomplete="off">
-          <button type="submit" class="soft" aria-label="Buscar dentro de la playlist">${icon("search")}</button>
         </form>
         <button type="button" class="soft" id="spotify-sort" aria-haspopup="dialog" aria-expanded="false"></button>
         <dialog id="spotify-order" class="glass" aria-labelledby="spotify-order-title">
@@ -40,7 +39,7 @@
       </div>
     </div>`);
   heading.insertAdjacentHTML('beforeend',
-    '<button type="button" id="spotify-library-back" class="soft" hidden>Biblioteca</button>');
+    '<button type="button" id="spotify-library-back" class="soft" hidden aria-label="Volver a la biblioteca">←</button>');
   const panel = $('spotify-library');
   const form = $('spotify-search-form');
   const input = $('spotify-query');
@@ -85,6 +84,16 @@
   const kinds = { track: 'Canción', album: 'Álbum', playlist: 'Playlist' };
   const path = suffix => '/api/spotify/library/' + suffix;
   const artwork = new Map();
+  // Solo metadatos de la sesión USB, acotados y sin persistir en disco.
+  const trackPages = new Map();
+  function tracksFor(id) {
+    let saved = trackPages.get(id);
+    trackPages.delete(id);
+    if (!saved || Date.now() - saved.startedAt > 120000) saved = emptyPage();
+    trackPages.set(id, saved);
+    if (trackPages.size > 4) trackPages.delete(trackPages.keys().next().value);
+    return saved;
+  }
   const emptyPage = () => ({ items: [], nextOffset: 0, failed: false, busy: false, scanAll: false, shown: 100, startedAt: Date.now() });
   let active = false, online = false, linked = false, historyAllowed = false, expanded = false;
   let tab = 'search', playlist = null, query = '', revision = 0, cacheKey = '', acting = false;
@@ -171,6 +180,7 @@
     $('spotify-playlist-header').hidden = playlist === null;
     $('spotify-organize').hidden = !linked || (tab !== 'playlist' && playlist === null);
     filterForm.hidden = playlist === null;
+    $('spotify-find-tab').parentElement.hidden = !!playlist;
     sorting.value = playlist ? trackOrder : listOrder;
     $('spotify-sort-new').textContent = playlist ? 'Añadidas recientemente' : 'Detectadas más tarde';
     $('spotify-sort-old').textContent = playlist ? 'Añadidas hace más tiempo' : 'Detectadas primero';
@@ -217,8 +227,7 @@
     const items = playlist ? view.slice(0, current.shown) : view;
     const rows = items.slice();
     const pinCount = tab === 'playlist' ? rows.filter(item => pins.has(keyOf(item))).length : 0;
-    if (playlist) rows.unshift(playlist);
-    else rows.splice(pinCount, 0, dj);
+    if (!playlist) rows.splice(pinCount, 0, dj);
     for (const item of rows) {
       const row = document.createElement('li');
       const pinned = pins.has(keyOf(item));
@@ -352,7 +361,8 @@
 
   function applyPage(target, reply, offset, insidePlaylist) {
     const key = item => insidePlaylist ? (item.position == null ? item.id : item.position) : item.id;
-    const existing = new Set(target.items.map(key));
+    if (!target.keys) target.keys = new Set();
+    const existing = target.keys;
     let discovered = false;
     for (const item of reply.items) {
       if (existing.has(key(item))) continue;
@@ -369,9 +379,11 @@
   }
 
   function pageMessage(target, selected) {
-    if (target.busy) return 'Cargando ' + (selected ? 'canciones…' : 'playlists…');
+    if (target.busy) return selected && target.items.length
+      ? 'Ordenando · ' + target.items.length + ' canciones cargadas…'
+      : 'Cargando ' + (selected ? 'canciones…' : 'playlists…');
     if (selected && filter && !rowsForView().length)
-      return target.nextOffset ? 'Pulsa Buscar para revisar toda la playlist.' : 'No se encontraron canciones.';
+      return target.nextOffset ? 'Buscando en la playlist…' : 'No se encontraron canciones.';
     if (!selected && target.items.length) return target.items.length + ' playlists';
     if (target.items.length || target.nextOffset) return '';
     return selected ? 'Esta playlist no tiene canciones disponibles.' : 'Tu cuenta no tiene playlists guardadas.';
@@ -405,7 +417,11 @@
           break;
         }
         discovered = applyPage(target, reply.data, offset, Boolean(selected)) || discovered;
-        if (!selected && offset === 0 && target.nextOffset && active && target === page()) renderRows();
+        if (target.nextOffset && active && target === page() && (offset === 0 ||
+            (selected && Date.now() - target.lastPaint > 1200 && !results.scrollTop))) {
+          target.lastPaint = Date.now();
+          renderRows(true);
+        }
       } while (target.scanAll && target.nextOffset !== null && active && linked && target === page());
     } finally {
       target.busy = false;
@@ -441,10 +457,12 @@
     revision++;
     playlist = item;
     filter = filterInput.value = '';
-    playlistTracks = emptyPage();
+    playlistTracks = tracksFor(item.id);
+    playlistTracks.shown = 100;
     visibility();
     renderRows();
-    void loadPage(trackOrder !== 'original');
+    status.textContent = pageMessage(playlistTracks, item);
+    if (!playlistTracks.items.length || trackOrder !== 'original') void loadPage(trackOrder !== 'original');
   }
 
   async function act(item, open = false) {
@@ -453,11 +471,30 @@
     acting = true;
     renderRows(true);
     const payload = { kind: item.kind, id: item.id };
-    if (!open && playlist && item.kind === 'track' && Number.isInteger(item.position)) {
-      payload.playlistId = playlist.id;
-      payload.position = item.position;
-    }
     try {
+      if (!open && playlist && item.kind === 'track') {
+        const target = playlistTracks;
+        const nativeOrder = trackOrder === 'original' && !filter && !Array.from(pins.values()).some(pin => pin.kind === 'track');
+        if (nativeOrder && Number.isInteger(item.position)) {
+          payload.playlistId = playlist.id;
+          payload.position = item.position;
+        } else {
+          // Esperar a las páginas pendientes sin bloquear los controles de transporte.
+          if (target.nextOffset !== null) {
+            await loadPage(true);
+            while (target.busy && current === revision) await new Promise(resolve => setTimeout(resolve, 50));
+          }
+          if (current !== revision || target !== playlistTracks || !online) return;
+          if (target.nextOffset !== null || target.failed) {
+            status.textContent = 'Faltan canciones. Reintenta cargar la lista.';
+            return;
+          }
+          const rows = rowsForView();
+          payload.position = rows.indexOf(item);
+          if (payload.position < 0) return;
+          payload.trackIds = rows.map(row => row.id);
+        }
+      }
       if (demo && !open) {
         snapshot.spotify.title = item.name;
         snapshot.spotify.artist = item.detail;
@@ -466,7 +503,7 @@
       }
       const reply = demo ? { status: 200 } : await request(path(open ? 'open' : 'play'), prefs.token, payload);
       if (current === revision) status.textContent = reply.status === 200
-        ? open ? 'Solicitud enviada a Spotify en Windows.' : 'Spotify aceptó la solicitud.'
+        ? ''
         : error(reply, 'No se pudo completar la acción en Spotify.');
       if (reply.status === 200 && !open && !demo) void poll();
     } finally {
@@ -480,6 +517,7 @@
     const changed = key !== cacheKey;
     if (changed) {
       cacheKey = key;
+      trackPages.clear();
       restoreFavorites();
       recent = [];
       matches = [];
@@ -492,6 +530,7 @@
     if (!changed && visible === active && connected === online) return;
     active = visible;
     online = connected;
+    if (!connected) trackPages.clear();
     expanded = false;
     linked = false;
     revision++;
@@ -510,6 +549,7 @@
   };
   filterInput.oninput = () => {
     filter = normalize(filterInput.value.trim());
+    if (filter && playlist && online && linked) void loadPage(true);
     playlistTracks.shown = 100;
     renderRows();
     status.textContent = pageMessage(playlistTracks, playlist);
@@ -527,6 +567,7 @@
       renderRows();
       visibility();
       if (sorting.value !== 'original') void loadPage(true);
+      else if (playlist && !filter) playlistTracks.scanAll = false;
     }
   };
   input.oninput = () => { if (!input.value.trim() && query && online && linked) void search(); };

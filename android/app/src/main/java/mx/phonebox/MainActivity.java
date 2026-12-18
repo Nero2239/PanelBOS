@@ -37,9 +37,10 @@ import java.util.concurrent.RejectedExecutionException;
 
 public final class MainActivity extends ComponentActivity {
     private static final String APP_HOST = "phonebox.local";
+    private ClockWeather weather;
     private final ExecutorService commands = Executors.newSingleThreadExecutor();
     private final ExecutorService status = Executors.newSingleThreadExecutor();
-    private final ExecutorService spotify = Executors.newSingleThreadExecutor();
+    private final ExecutorService spotify = Executors.newFixedThreadPool(2);
     private final ExecutorService spotifyArt = Executors.newSingleThreadExecutor();
     private static final int RECORD_PERMISSION = 74;
     private WebView view;
@@ -72,6 +73,7 @@ public final class MainActivity extends ComponentActivity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         microphone = new UsbMicrophone(this::microphoneStatus);
+        weather = new ClockWeather(this, view);
         view.addJavascriptInterface(new Bridge(), "PhoneBoxBridge");
         view.addJavascriptInterface(new WhatsAppBridge(this), "PhoneBoxWhatsApp");
         view.setWebViewClient(new WebViewClient() {
@@ -116,12 +118,14 @@ public final class MainActivity extends ComponentActivity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        view.evaluateJavascript("window.clockResume && window.clockResume()", null);
         aeroPanel.setForegroundActive(true);
         scheduleWhatsApp();
     }
 
     @Override protected void onPause() {
         resumed = false;
+        weather.cancel();
         view.removeCallbacks(prepareWhatsApp);
         aeroPanel.setForegroundActive(false);
         microphone.stop();
@@ -219,6 +223,7 @@ public final class MainActivity extends ComponentActivity {
         if (pane != null) pane.close();
         destroyed = true;
         microphone.stop();
+        weather.close();
         commands.shutdownNow();
         status.shutdownNow();
         spotify.shutdownNow();
@@ -250,6 +255,7 @@ public final class MainActivity extends ComponentActivity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] result) {
         super.onRequestPermissionsResult(request, permissions, result);
+        if (request == ClockWeather.PERMISSION) { weather.permissionResult(); return; }
         if (request == WhatsAppWebPane.CAMERA_REQUEST) {
             if (pane != null) pane.cameraResult();
             return;
@@ -267,6 +273,13 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private final class Bridge {
+        @JavascriptInterface public void clockWeather(boolean ask) {
+            runOnUiThread(() -> { if (resumed && !destroyed && pane == null) weather.start(ask); });
+        }
+        @JavascriptInterface public void stopWeather() {
+            runOnUiThread(() -> { if (!destroyed) weather.cancel(); });
+        }
+
         @JavascriptInterface public boolean hasUsbMicrophone() { return true; }
 
         @JavascriptInterface public void hideKeyboard() {
@@ -332,7 +345,8 @@ public final class MainActivity extends ComponentActivity {
             if (token.matches("[A-F0-9]{64}")) connection.setRequestProperty("Authorization", "Bearer " + token);
             if (!reading) {
                 byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
-                if (bytes.length > 4096) throw new IOException("Solicitud demasiado grande");
+                int limit = path.equals("/api/spotify/library/play") ? 262144 : 4096;
+                if (bytes.length > limit) throw new IOException("Solicitud demasiado grande");
                 connection.setRequestMethod("POST");
                 connection.setDoOutput(true);
                 connection.setFixedLengthStreamingMode(bytes.length);
@@ -357,7 +371,7 @@ public final class MainActivity extends ComponentActivity {
         });
     }
 
-    private static String read(InputStream input, int limit) throws IOException {
+    static String read(InputStream input, int limit) throws IOException {
         var output = new ByteArrayOutputStream();
         var buffer = new byte[4096];
         int length;

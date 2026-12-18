@@ -14,7 +14,7 @@ sealed record SpotifyLink(string ClientId, string DeviceName, string ProtectedRe
 sealed record SpotifyLibraryEntry(string Id, string Name, string Detail, string? Art, string Kind, int? Position = null,
     DateTimeOffset? AddedAt = null);
 sealed record SpotifyPlaylistPage(SpotifyLibraryEntry[] Items, int? NextOffset);
-sealed record SpotifySelection(string Kind, string Id, string? PlaylistId = null, int? Position = null);
+sealed record SpotifySelection(string Kind, string Id, string? PlaylistId = null, int? Position = null, string[]? TrackIds = null);
 
 sealed class SpotifyLibrary(LocalStore store, IDataProtectionProvider keys, string redirectUri) : IDisposable
 {
@@ -205,7 +205,15 @@ sealed class SpotifyLibrary(LocalStore store, IDataProtectionProvider keys, stri
     {
         var uri = ContentUri(selection);
         object payload = selection.Kind == "track" ? new { uris = new[] { uri } } : new { context_uri = uri };
-        if (selection.PlaylistId is not null)
+        if (selection.TrackIds is { } tracks)
+        {
+            if (selection.Kind != "track" || selection.PlaylistId != null || tracks.Length > 10000 ||
+                selection.Position is not int index || index < 0 || index >= tracks.Length ||
+                tracks[index] != selection.Id || tracks.Any(id => !ValidId(id, 22)))
+                throw new ArgumentException("La cola de Spotify no coincide con la canción seleccionada.");
+            payload = new { uris = tracks.Select(id => "spotify:track:" + id).ToArray(), offset = new { position = index } };
+        }
+        else if (selection.PlaylistId is not null)
         {
             if (selection.Kind != "track" || !ValidId(selection.PlaylistId, 22) || selection.Position is not (>= 0 and <= 100_000))
                 throw new ArgumentException("Selecciona una canción válida de la playlist.");

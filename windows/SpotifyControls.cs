@@ -98,6 +98,14 @@ sealed class SpotifyControls
             if (session is null) throw new IOException("Reproduce una pista en Spotify para habilitar sus controles.");
             var info = session.GetPlaybackInfo();
             var controls = info.Controls;
+            // Spotify interpreta Anterior como reiniciar si la pista ya avanzó.
+            // Posicionar al inicio y enviar un solo salto evita saltarse dos pistas.
+            if (action == "spotify-previous" && controls.IsPreviousEnabled &&
+                controls.IsPlaybackPositionEnabled && Seek(session, 0) is { } rewind &&
+                await rewind.AsTask(deadline.Token))
+            {
+                await Task.Delay(300, deadline.Token);
+            }
             var operation = action switch
             {
                 "spotify-toggle" when info.PlaybackStatus == Playback.Playing && controls.IsPauseEnabled => session.TryPauseAsync(),

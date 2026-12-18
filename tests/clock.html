@@ -6,14 +6,17 @@
 <link rel="stylesheet" href="panel.css">
 <link rel="stylesheet" href="whatsapp.css">
 <link rel="stylesheet" href="clock.css">
+<link rel="stylesheet" href="aero.css">
 <main id="phonebox"></main>
 <script>
+window.onerror = (message, source, line) => document.title = message+' '+line;
+window.PhoneBoxBridge = {clockWeather(){},stopWeather(){}};
 const NativeDate = Date;
 let time = new NativeDate(2026,11,31,23,59,59,900).getTime();
 window.Date = class extends NativeDate {
   constructor(...args) { super(...(args.length ? args : [time])); }
 };
-Object.defineProperty(window,'localStorage',{value:{getItem:()=>null,setItem:()=>{}}});
+Object.defineProperty(window,'localStorage',{value:{getItem:()=>null,setItem:()=>{},removeItem:()=>{}}});
 </script>
 <script src="icons.js"></script>
 <script src="panel.js"></script>
@@ -26,21 +29,41 @@ check($('local-clock').textContent==='23:59','formato');
 time+=100;
 setTimeout(() => {
   check($('local-clock').textContent==='00:00' && $('local-date').textContent.includes('ene'),'medianoche');
-  time+=7200000;
+  $('clock-format').click();
+  check(getComputedStyle($('clock-format')).webkitTapHighlightColor==='rgba(0, 0, 0, 0)','resaltado táctil');
+  check($('local-clock').textContent==='12:00AM','medianoche en 12 h');
+  $('clock-format').click();
+  for (const [hour,index] of [[6,0],[12,1],[18,2],[23,3]]) {
+    time = new NativeDate(2027,0,1,hour).getTime();
+    document.dispatchEvent(new Event('visibilitychange'));
+    check(+$('clock-sky').dataset.period===index,'cielo '+hour);
+  }
+  time = new NativeDate(2027,0,1,2).getTime();
   document.dispatchEvent(new Event('visibilitychange'));
   check($('local-clock').textContent==='02:00','regreso');
   const sprite = box('clock-mascot'), hours = box('clock-hours'), minutes = box('clock-minutes');
-  // Los zapatos quedan en el hueco central, incluso al inclinarse el sprite.
-  const center = sprite.left + sprite.width / 2;
-  check(hours.right < center - sprite.height * .15 && minutes.left > center + sprite.height * .15, 'piernas');
+  // Con el cielo nuevo los zapatos quedan sobre la hora.
+  $('clock-format').click();
+  check($('local-clock').textContent==='02:00AM','12 horas');
+  $('clock-format').click();
+  check(sprite.bottom < hours.top, 'piernas');
   check(hours.left > box('local-clock').left && minutes.right < box('local-clock').right, 'ancho');
   check(hours.bottom <= box('local-date').top, 'fecha');
   check(box('settings').right<=innerWidth && box('clock-mic').bottom<=innerHeight,'límites '+[innerWidth,innerHeight,box('settings').right,box('clock-mic').bottom]);
   check($('clock-tab').getAttribute('aria-pressed')==='true','selección');
   check(!$('clock-mic').disabled,'micrófono');
+  $('clock-weather').click();
+  $('weather-toggle').click();
+  for (const [code,style] of [[0,'clear'],[2,'cloud'],[45,'fog'],[51,'rain'],[63,'rain'],[95,'storm'],[71,'snow']]) {
+    window.clockWeatherResult('14,'+code);
+    check($('clock-sky').dataset.weather===style, 'clima '+style);
+  }
+  window.clockWeatherResult('network');
+  check(!$('clock-sky').dataset.weather && !$('clock-weather').textContent.includes('14'), 'sin datos');
+  check(getComputedStyle($('local-date')).webkitUserSelect==='none','selección de texto');
   setLink('offline');
   check($('now-title').textContent==='PC desconectada','estado');
-  check([...$('standby').querySelectorAll('button,input')].every(b=>b.disabled),'controles desconectados');
+  check([...document.querySelector('.sound-panel').querySelectorAll('button,input')].every(b=>b.disabled),'controles desconectados');
   for (const profile of ['obs','discord','spotify','desktop']) {
     $(profile+'-tab').click();
     check($('standby').hidden && prefs.profile===profile,'perfil '+profile);

@@ -9,7 +9,8 @@ html.aero-background { background:transparent }
 .aero-lift {position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none}
 .aero-motion .aero-lift { animation:aero-float 3200ms cubic-bezier(.4,0,.2,1) infinite alternate }
 .aero-motion .dial.measured::before,.aero-motion #clock-mascot,
-.aero-motion #media-controls button:enabled svg,.aero-motion .transport button:enabled svg {
+.aero-motion #media-controls button:enabled:not([aria-pressed]) svg,
+.aero-motion .transport button:enabled:not([aria-pressed]) svg {
   visibility:hidden;
 }
 .aero-motion .wave i { display:none;animation:none }
@@ -123,7 +124,6 @@ button.spotify-entry-copy{padding:0;border:0;background:transparent;text-align:l
 #phonebox[data-profile="spotify"] #spotify-music input[type="range"]{height:20px}
 #phonebox[data-profile="spotify"] #spotify-music .level-stack{padding:1px 0 0}
 #phonebox[data-profile="spotify"] .metrics{overflow:auto}
-#phonebox[data-profile="spotify"] #media-controls{grid-template-columns:repeat(3,48px);justify-content:center;gap:8px}
 #phonebox[data-profile="spotify"] #media-controls button{border-radius:50%}
 #phonebox[data-profile="spotify"] #media-toggle{background:linear-gradient(#6ff1c4,#288d77 49%,#206e66 50%,#39ae8e);border-color:#abfff0}
 
@@ -153,3 +153,20 @@ button.spotify-entry-copy{padding:0;border:0;background:transparent;text-align:l
 #spotify-order button[aria-pressed=true]:after{content:"✓";float:right}
 #spotify-order button:active{transform:translateY(1px);filter:brightness(1.18)}
 #spotify-order button:focus{outline:1px solid #afffff;outline-offset:1px}
+
+/* El WebView antiguo calcula el alto del pseudo-elemento a partir del ancho. */
+#phonebox #media-controls,#phonebox #standby .transport{
+  display:flex;align-items:center;justify-content:space-between;gap:0}
+#phonebox #media-controls button,#phonebox #standby .transport button{
+  display:block;position:relative;flex:none;min-width:0;min-height:0;width:18%;max-width:12vh;
+  height:auto;margin:0;padding:0;border-radius:50%}
+#phonebox #media-controls #media-toggle,#phonebox #standby #clock-toggle{width:22%;max-width:14vh}
+#phonebox #media-controls button:before,#phonebox #standby .transport button:before{
+  content:"";display:block;padding-top:100%}
+#phonebox #media-controls button svg,#phonebox #standby .transport button svg{
+  position:absolute;left:23%;top:23%;width:54%;height:54%}
+.spotify-library .spotify-entry-play{height:44px;flex:none}
+#phonebox #media-controls button[aria-pressed=true],#phonebox #standby .transport button[aria-pressed=true]{
+  border-color:#98ffdc;background:linear-gradient(#60efb7,#00684c 55%,#119578);box-shadow:0 0 6px #4affcd}
+#phonebox .repeat-one:after{content:'1';position:absolute;right:0;top:0;color:#053d41;background:#afffdf;border-radius:50%;font:bold 12px/15px Arial;width:15px}
+#spotify-list-back,#spotify-library-back{font-size:21px;line-height:1;min-width:40px}

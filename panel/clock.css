@@ -12,18 +12,51 @@
 #standby{display:grid;grid-template-columns:1.34fr 1fr;gap:10px;min-height:0;color:#072842}
 .ice{position:relative;min-height:0;min-width:0;border-radius:19px;overflow:hidden;border:1px solid #f5ffff;background:radial-gradient(ellipse at 90% 0,#bfffffc7,transparent 67%),linear-gradient(150deg,#a5bdd9eb,#5295bddb 55%,#6edcdceb);box-shadow:inset 0 0 0 2px #e3ffff91,inset 0 -5px 16px #e5ffff80,0 4px 8px #05294282}
 .ice h2{display:flex;align-items:center;padding:0 4%;font-size:3.9vh;letter-spacing:.02em;color:#113a51;background:linear-gradient(#fff9,#d7eafa80);box-shadow:0 3px 8px #08375338,inset 0 -1px #fff9;text-transform:uppercase;height:100%;margin:0}
-.time-panel h2{height:13%}
-.time-panel small{margin-left:auto;font-size:11px;background:#fff5;border:1px solid white;border-radius:15px;padding:3px 8px}
-.time-panel:before{content:"";position:absolute;inset:0;top:0;left:0;width:100%;height:100%;background:radial-gradient(circle at 15% 31%,#ffffff4d 1%,transparent 3%,#cffaff 3.5%,transparent 4%),radial-gradient(circle at 82% 24%,#fff9,transparent 2%,#fff9 2.3%,transparent 2.6%),radial-gradient(circle at 24% 23%,white,transparent 1.5%)}
-#clock-mascot{position:absolute;top:1%;height:61%;width:auto;left:50%;transform:translateX(-50%);filter:drop-shadow(0 3px 2px #09345654)}
-.bezel{position:absolute;top:38%;left:8%;right:8%;bottom:6%;border-radius:22px;border:6px ridge #cbf2ff;box-shadow:0 5px 10px #07284280,0 0 0 2px #fff9,inset 0 0 0 3px #317291,inset 0 0 0 5px #93eaff,inset 0 0 15px 6px #c3ffff;background:radial-gradient(ellipse 80% 115% at 11% -67%,#fff9,#fff2 99%,transparent 100%),linear-gradient(160deg,#b6deeb,#448caa 46%,#257aa1 64%,#6ed9de);color:#e4ffff;text-align:center}
-.bezel:before{content:"";position:absolute;left:3%;right:3%;top:5%;height:33%;border-radius:15px;background:linear-gradient(#ffffff70,transparent 50%)}
-#local-clock{position:absolute;left:0;right:0;top:14%;height:60%;display:flex;align-items:center;justify-content:center;font:500 22vh/1 Arial,sans-serif;font-size:min(23vh,13vw);font-variant-numeric:tabular-nums}
-#local-clock span{background:linear-gradient(#fff,#a8e0f1 44%,#e9ffff 74%,#77d3ea);-webkit-background-clip:text;-webkit-text-fill-color:transparent;-webkit-text-stroke:1px #eaffff;filter:drop-shadow(0 3px 2px #073452bc)}
-#clock-colon{width:17vh;font-size:.62em;transform:translateY(.25em);font-weight:bold}
-#local-date{position:absolute;bottom:7%;width:100%;font-size:4.4vh;font-weight:bold;text-shadow:0 1px 3px #134765}
-#local-date:before{content:"";display:inline-block;width:.94em;height:.82em;border:2px solid;border-radius:3px;margin-right:.43em;vertical-align:-.07em;box-shadow:inset 0 3px #dcffff;background:radial-gradient(circle,#dcffff 1px,transparent 1.3px) 0 2px/33% 48%}
-
+.time-panel h2{height:14%;font-size:4vh;gap:4px}
+#standby .time-panel button{font-size:3.15vh;min-height:32px;border:1px solid #d2f9ff99;padding:0 9px;background:linear-gradient(#d4fbff45,#24517177);box-shadow:inset 0 1px 3px #fff5,0 2px 4px #07234445;text-shadow:0 1px 3px #123b56}
+#standby #clock-format{margin-left:9px;-webkit-tap-highlight-color:transparent}
+#standby #clock-format:focus{outline:none}
+#standby #clock-format:focus-visible{box-shadow:inset 0 0 0 2px #a8ffed}
+#standby #clock-weather{position:absolute;top:14%;left:4%;max-width:56%;min-height:10%;font-size:2.95vh;white-space:nowrap;overflow:hidden}
+#weather-dialog{background:linear-gradient(146deg,#327ca4,#123550);font-size:14px}
+#weather-dialog button{min-height:40px;padding:6px 14px;border-radius:12px;border:1px solid #c7f8ff}
+#weather-dialog p{line-height:1.45}
+#clock-mascot{position:absolute;top:0;height:46%;width:auto;left:79%;transform:translateX(-50%);filter:drop-shadow(0 3px 2px #0b223768);pointer-events:none}
+.bezel{position:absolute;left:3.5%;right:3.5%;top:26%;bottom:5%;border-radius:6vh;padding:1.45vh;
+ background:linear-gradient(125deg,#7196af,#fff 9%,#90c4de 19%,#385676 40%,#c0fbff 54%,#fff 69%,#729ab3 81%,#20324c);
+ box-shadow:0 5px 9px #07163292,0 0 0 1px #c4f5ff,inset 0 0 0 2px #fff7,inset 0 -4px 5px #193d5d}
+#clock-sky{position:relative;width:100%;height:100%;border-radius:4.8vh;overflow:hidden;text-align:center;color:white;
+ background:linear-gradient(var(--sky-top),var(--sky-mid) 55%,var(--sky-base));box-shadow:0 0 0 2px #37516c}
+#clock-sky:after{content:"";position:absolute;top:0;left:0;width:100%;height:100%;border-radius:inherit;pointer-events:none;
+ background:linear-gradient(142deg,#ffffff42,#ffffff08 36%,transparent 36.2%),linear-gradient(0deg,#ffffff22,transparent 20%);
+ box-shadow:inset 0 0 0 1px #fffb,inset 0 2px 7px #102c53aa,inset 0 -2px 9px #d6ffff80}
+#orbit,.sky-clouds,.sky-drops{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+#clock-period{position:absolute;left:5%;top:5%;padding:2px 8px;background:#132a496e;border-radius:20px;box-shadow:inset 0 0 0 1px #fff5,0 2px 4px #082b4a55;font-size:3vh}
+#clock-sky i{position:absolute;left:5%;bottom:8%;width:7vh;height:7vh;border-radius:50%;border:1px solid #ecffff7a;box-shadow:inset 0 -1px 4px #ddffffa1;background:radial-gradient(ellipse at 27% 17%,white,transparent 20%),radial-gradient(circle at 64% 78%,#fff9,transparent 19%)}
+#clock-sky i:nth-of-type(2){left:auto;right:5%;bottom:10%;width:4vh;height:4vh}
+#clock-sky i:nth-of-type(3){left:16%;bottom:6%;width:2vh;height:2vh}
+#local-clock{position:absolute;left:0;right:0;top:40%;height:39%;display:flex;align-items:center;justify-content:center;font:600 17.8vh/1 Arial,sans-serif;font-variant-numeric:tabular-nums}
+#local-clock span{background:linear-gradient(#fff 9%,#c7f6ff 25%,#74bdd9 49%,#b2e5ec 54%,#f8ffff 87%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;-webkit-text-stroke:1px #efffff;filter:drop-shadow(0 1px 1px #285674) drop-shadow(0 3px 3px #0a2039ac)}
+#clock-colon{font-size:.85em;transform:translateY(-.045em)}
+#clock-ampm{position:absolute;right:4%;font:700 3.5vh Arial;text-shadow:0 1px 4px #092340}
+#local-date{position:absolute;bottom:7%;width:100%;font-size:4.6vh;font-weight:600;text-shadow:0 1px 2px #07314b,0 2px 5px #07314b}
+#clock-sky[data-weather="fog"] .sky-clouds{background:linear-gradient(transparent,#ddf6ffb8 42%,#fff2)}
+#clock-sky[data-weather="cloud"] .sky-clouds,#clock-sky[data-weather="storm"] .sky-clouds,#clock-sky[data-weather="rain"] .sky-clouds{
+ background:radial-gradient(ellipse 27% 21% at 34% 26%,#e0f4ffb0,transparent),radial-gradient(ellipse 49% 22% at 66% 35%,#f6feffb5,transparent),radial-gradient(ellipse 39% 25% at 88% 20%,#bdd6eaa1,transparent);
+ width:155%;animation:cloudDrift 36s ease-in-out alternate infinite}
+#clock-sky[data-weather="rain"] .sky-clouds{background-color:#15375c60}
+#clock-sky[data-weather="storm"] .sky-clouds{background-color:#081d3dbd}
+#clock-sky[data-weather="storm"] .sky-drops:before{content:"";position:absolute;left:55%;top:8%;width:11%;height:30%;background:#fff;clip-path:polygon(72% 0,40% 43%,65% 38%,2% 100%,41% 48%,19% 53%);opacity:0;animation:skyFlash 13s infinite}
+#clock-sky[data-weather="rain"] .sky-drops,#clock-sky[data-weather="storm"] .sky-drops,#clock-sky[data-weather="snow"] .sky-drops{
+ top:-64px;left:0;width:calc(100% + 20px);height:calc(100% + 64px);
+ background:radial-gradient(ellipse 1px 5px at 9px 13px,#ffffffb0,transparent),radial-gradient(ellipse 1px 4px at 38px 45px,#ffffffe0,transparent);
+ background-size:57px 64px;animation:skyRain .9s linear infinite;opacity:.6}
+#clock-sky[data-weather="storm"] .sky-drops{opacity:1;animation-duration:.58s}
+#clock-sky[data-weather="snow"] .sky-drops{background-image:radial-gradient(circle at 35% 60%,white 1px,transparent 2px);animation-duration:4s}
+@keyframes cloudDrift{to{transform:translateX(-34%)}}
+@keyframes skyRain{from{transform:skewX(-12deg) translateX(-10px)}to{transform:skewX(-12deg) translate(-10px,64px)}}
+@keyframes skyFlash{0%,89%,94%,100%{opacity:0}91%{opacity:.32}}
+#phonebox:not(.aero-motion) #clock-sky * ,#phonebox:not(.aero-motion) #clock-sky *:before{animation:none!important}
 .sound-panel{display:grid;grid-template-rows:13% 30% 22% 17% 18%;background:linear-gradient(140deg,#cfefffef,#91b3ceef)}
 .sound-panel>*:not(h2){margin:0 5%;min-width:0;display:flex;align-items:center;justify-content:space-between}
 .sound-panel .music-row{margin-top:3%;padding:0 5%;justify-content:flex-start;background:linear-gradient(160deg,#fff9,#ceefff44);box-shadow:inset 0 0 6px white,0 3px 7px #23587670;border-radius:14px;border:1px solid #e8ffff}
@@ -61,3 +94,14 @@
  #standby h2{font-size:12px}
  #clock-mic small{font-size:9px}
 }
+
+#standby{grid-template-columns:1.65fr 1fr}
+#standby .ice{background:linear-gradient(147deg,#c2edff66,#48698799 54%,#225576ad);border-color:#cff8ffb0;box-shadow:inset 0 0 0 2px #cbfaff45,inset 0 2px 12px #e8ffff42,0 4px 9px #0618346b;color:white}
+#standby .time-panel{overflow:visible}
+#standby h2{background:none;color:white;box-shadow:none;text-shadow:0 2px 3px #164673}
+#standby .music-row{background:linear-gradient(150deg,#e7ffff69,#93cde43b);text-shadow:0 1px 3px #123353}
+#standby .music-row small,#standby .level label,#standby .level output{color:#efffff}
+#standby #clock-mic{background:linear-gradient(#b2d6e5,#3c6789 48%,#224662 51%,#507fa0);color:white;text-shadow:0 1px 2px #09233e;box-shadow:0 0 6px #6bdcef,inset 0 1px 5px #fff9}
+#standby #clock-mic small{color:#e1fbff}
+#standby #clock-mic[aria-pressed=true]{border-color:#ffb5ae;box-shadow:0 0 6px #ff887b}
+@media(max-width:680px){#standby{grid-template-columns:1.47fr 1fr}#standby #clock-mic strong{font-size:11px}}

@@ -23,7 +23,7 @@
     scheduled = false;
     const page = shell.classList.contains('clock-open') ? 'clock'
       : shell.dataset.whatsapp || prefs.profile;
-    const motion = prefs.motion && !reducedMotion.matches && !document.hidden && foreground && !shell.querySelector('#spotify-order[open]');
+    const motion = prefs.motion && !reducedMotion.matches && !document.hidden && foreground && !shell.querySelector('#spotify-order[open],#weather-dialog[open]');
     const playing = spotifyStatus().status === 'playing';
     const talking = !$('microphone-indicator').hidden;
     const boxes = {}, levels = {};

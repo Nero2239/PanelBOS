@@ -42,8 +42,12 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Listen(IPAddress.Loopback, localPort, listen => listen.Protocols = HttpProtocols.Http1);
 });
 builder.Services.AddSingleton(store);
-builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDirectory, "keys")))
+var protection = builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDirectory, "keys")))
     .ProtectKeysWithDpapi();
+// Conservar el aislamiento original de Spotify aunque el inicio automático cambie el directorio.
+const string scopeFile = "spotify-protection-scope.json";
+var savedScope = store.Read(scopeFile, "");
+if (savedScope.Length > 0) protection.SetApplicationName(savedScope);
 builder.Services.AddSingleton(services => new SpotifyLibrary(store,
     services.GetRequiredService<IDataProtectionProvider>(), localUrl + "/spotify/callback"));
 if (!testApi) builder.Services.AddHostedService<UsbConnection>();
@@ -55,6 +59,9 @@ builder.Services.AddSingleton<SpotifyControls>();
 builder.Services.AddSingleton<Controller>();
 builder.Services.AddHostedService(services => services.GetRequiredService<Controller>());
 await using var app = builder.Build();
+if (savedScope.Length == 0 && app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<DataProtectionOptions>>()
+    .Value.ApplicationDiscriminator is { Length: > 0 } scope)
+    store.Write(scopeFile, scope);
 var controller = app.Services.GetRequiredService<Controller>();
 var microphone = app.Services.GetRequiredService<UsbMicrophone>();
 var spotifyLibrary = app.Services.GetRequiredService<SpotifyLibrary>();
@@ -101,6 +108,10 @@ app.Use(async (context, next) =>
             if (request.Path == "/api/state") controller.PanelRequested();
         }
     }
+    // Hasta 10 000 identificadores, solo para la cola autenticada.
+    if (request.Path == "/api/spotify/library/play" &&
+        context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+        limit.MaxRequestBodySize = 262144;
     await next(context);
 });
 
