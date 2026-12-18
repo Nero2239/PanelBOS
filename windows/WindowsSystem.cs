@@ -56,10 +56,18 @@ sealed class WindowsSystem : IDisposable
             });
         }
         catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { }
-        try { micGain = UseAudio(ReadLevel, flow: 1); }
-        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { }
+        // Leer ambos valores sobre la misma entrada, incluso si cambia la predeterminada.
         bool? micMuted = null;
-        try { micMuted = UseAudio(ReadMicMute, flow: 1); }
+        try
+        {
+            UseAudio(audio =>
+            {
+                try { micGain = ReadLevel(audio); }
+                catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { }
+                micMuted = ReadMicMute(audio);
+                return true;
+            }, flow: 1);
+        }
         catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { }
         return new(cpu, ram, disk, drive.Name.TrimEnd('\\'), volume, muted, micGain, gpu.Read(),
             ramUsed, ramTotal, IsPwrSuspendAllowed(), micMuted);

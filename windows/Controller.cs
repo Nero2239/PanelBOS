@@ -49,6 +49,7 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
     volatile ObsState obsState = ObsState.Offline();
     volatile DiscordState discordState = new("closed");
     volatile SpotifyState spotifyState = SpotifyControls.Unavailable;
+    public SystemState? Metrics => system;
     public PanelState? State
     {
         get
@@ -71,9 +72,19 @@ sealed class Controller(LocalStore store, WindowsSystem windows, ObsClient obs, 
     public ObsState Obs => obsState;
 
     // Marca como no disponibles los atajos que exigen una aplicación que no está al frente.
-    static PhoneButton[] Live(PanelButton[] config, PhoneButton[] views, string front) => views.Select((view, index) =>
-        view.Configured && Hotkeys.Blocked(config[index], front) is { } reason
-            ? view with { Configured = false, Reason = reason } : view).ToArray();
+    static PhoneButton[] Live(PanelButton[] config, PhoneButton[] views, string front)
+    {
+        // La configuración publicada es inmutable. Copiar solo si cambia la disponibilidad.
+        PhoneButton[]? changed = null;
+        for (int i = 0; i < views.Length; i++)
+        {
+            var view = views[i];
+            if (!view.Configured || Hotkeys.Blocked(config[i], front) is not { } reason) continue;
+            changed ??= (PhoneButton[])views.Clone();
+            changed[i] = view with { Configured = false, Reason = reason };
+        }
+        return changed ?? views;
+    }
 
     protected override Task ExecuteAsync(CancellationToken stopping) => Task.WhenAll(
         Sample(TimeSpan.FromMilliseconds(800), () =>

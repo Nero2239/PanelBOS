@@ -35,12 +35,16 @@ sealed class MicrophonePage : Panel
             warning.Text = microphone.SetListen(listen.Checked) ? "" : "Windows no pudo abrir la salida de audio.";
         };
         refresh.Tick += (_, _) => UpdateStatus();
-        refresh.Start();
-        UpdateStatus();
+        VisibleChanged += (_, _) =>
+        {
+            refresh.Enabled = Visible;
+            if (Visible) UpdateStatus();
+        };
     }
 
     void UpdateStatus()
     {
+        if (FindForm()?.WindowState == FormWindowState.Minimized) return;
         var state = microphone.Status;
         link.Text = state.Active ? "Transmitiendo por USB" : "Sin transmisión";
         level.Value = state.Level;

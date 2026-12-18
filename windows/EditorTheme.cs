@@ -6,8 +6,7 @@ static class EditorTheme
 {
     public static readonly Color Deep = Color.FromArgb(12, 39, 69), Panel = Color.FromArgb(29, 72, 104),
         Ice = Color.FromArgb(237, 251, 255), Aqua = Color.FromArgb(125, 247, 255);
-    static readonly Bitmap Nozomi = Load();
-    static Bitmap Load()
+    internal static Bitmap LoadMascot()
     {
         using var file = typeof(EditorTheme).Assembly.GetManifestResourceStream("panel/nozomi.png")!;
         using var image = new Bitmap(file);
@@ -270,7 +269,7 @@ static class EditorTheme
             using var fill = new LinearGradientBrush(ClientRectangle, Panel, Deep, 75f);
             e.Graphics.FillRectangle(fill, ClientRectangle);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            Currents(e.Graphics, ClientRectangle, SystemInformation.IsMenuAnimationEnabled ? MotionPhase : 0f);
+            Currents(e.Graphics, ClientRectangle, 0f);
         }
     }
 
@@ -278,6 +277,7 @@ static class EditorTheme
     {
         internal string Title = "";
         internal bool Header, Capsule, Grid;
+        internal Bitmap? Mascot;
         internal SystemState? Metrics;
         internal bool Linked;
         internal Rectangle FirstSlot;
@@ -302,7 +302,7 @@ static class EditorTheme
             using var halo = new SolidBrush(Color.FromArgb(10, 160, 245, 255));
             g.FillEllipse(halo, -Width / 3, Height / 3, Width, Height);
             g.FillEllipse(halo, Width * 2 / 3, -Height / 2, Width, Height);
-            Currents(g, r, SystemInformation.IsMenuAnimationEnabled ? MotionPhase : 0f);
+            Currents(g, r, Header && SystemInformation.IsMenuAnimationEnabled ? MotionPhase : 0f);
             var h = Header ? Height : U(37);
             using var reflection = new LinearGradientBrush(new Rectangle(0, 0, Width, h), Color.FromArgb(115, 185, 235, 255), Color.FromArgb(12, 166, 238, 255), 90f);
             g.FillRectangle(reflection, 0, 0, Width, h);
@@ -315,7 +315,7 @@ static class EditorTheme
                 using var circle = Round(face, face.Width);
                 g.FillPath(Brushes.LightSkyBlue, circle);
                 g.SetClip(circle, CombineMode.Intersect);
-                g.DrawImage(Nozomi, face, new Rectangle(160, 5, 272, 272), GraphicsUnit.Pixel);
+                g.DrawImage(Mascot!, face, new Rectangle(160, 5, 272, 272), GraphicsUnit.Pixel);
                 g.Restore(state);
                 g.DrawPath(Pens.LightCyan, circle);
                 Caption(g, "STREAM DECK", new(U(94), U(7), U(195), U(40)), 25 * s, Ice);
@@ -346,10 +346,10 @@ static class EditorTheme
                 for (int x = Width / 2; x < Width; x += U(52)) { g.DrawLine(grid, x, h, x, Height); g.DrawLine(grid, Width - x, h, Width - x, Height); }
                 for (int y = h; y < Height; y += U(52)) g.DrawLine(grid, 0, y, Width, y);
             }
-            if (Capsule)
+            if (Capsule && Mascot is { } nozomi)
             {
                 int top = U(74), bottom = Height - U(172), ch = bottom - top, cw = Math.Min(Width - U(42), ch * 54 / 100), x = (Width - cw) / 2;
-                if (ch > 40)
+                if (ch > 40 && e.ClipRectangle.Top <= bottom + U(36))
                 {
                     var tube = new Rectangle(x, top, cw, ch);
                     using var glass = new LinearGradientBrush(tube, Deep, Ice, 0f)
@@ -390,8 +390,8 @@ static class EditorTheme
                         using var dim = new Pen(Color.FromArgb(48, 80, 241, 252), 5);
                         g.DrawEllipse(dim, x - U(21), z, cw + U(42), U(43));
                     }
-                    int w = Math.Min(cw, (ch - 6) * Nozomi.Width / Nozomi.Height), height = w * Nozomi.Height / Nozomi.Width;
-                    g.DrawImage(Nozomi, (Width - w) / 2, bottom - height, w, height);
+                    int w = Math.Min(cw, (ch - 6) * nozomi.Width / nozomi.Height), height = w * nozomi.Height / nozomi.Width;
+                    g.DrawImage(nozomi, (Width - w) / 2, bottom - height, w, height);
                     for (int i = 0; i < 10; i++)
                     {
                         int px = i % 2 == 0 ? x + cw / 9 : x + cw * 8 / 10, py = top + ch * (i + 1) / 12;

@@ -52,6 +52,16 @@ sealed class EditorForm : Form
     ObsCatalog catalog = new([], []);
     string selected = "";
     bool dirty;
+    int pendingOperations;
+    readonly List<Func<bool>> keepDraft = new();
+    readonly Bitmap mascot = EditorTheme.LoadMascot();
+
+    Button AsyncButton(string name, Func<Task> action) => MakeButton(name, async () =>
+    {
+        pendingOperations++;
+        try { await action(); }
+        finally { pendingOperations--; }
+    });
     int seconds;
     PanelButton? testing;
 
@@ -61,6 +71,7 @@ sealed class EditorForm : Form
         this.pairing = pairing;
         this.spotify = spotify;
         mic = microphone;
+        header.Mascot = capsule.Mascot = mascot;
         draft = controller.Config;
         Text = "Stream Deck · Editor";
         Font = new Font("Segoe UI", 9.75f);
@@ -85,7 +96,7 @@ sealed class EditorForm : Form
         down = MakeButton("Bajar", () => Reorder(1));
         test = MakeButton("Probar", StartTest);
         discard = MakeButton("Descartar cambios", Discard);
-        save = MakeButton("Guardar y sincronizar", async () => await SaveProfiles());
+        save = AsyncButton("Guardar y sincronizar", async () => await SaveProfiles());
 
         ((EditorTheme.Tile)save).Green = true;
         BuildPages();
@@ -101,31 +112,20 @@ sealed class EditorForm : Form
         };
         countdown.Tick += async (_, _) => await TestTick();
         refresh.Tick += (_, _) => ShowStatus();
-        aero.Tick += (_, _) =>
-        {
-            if (!Visible || WindowState == FormWindowState.Minimized || !SystemInformation.IsMenuAnimationEnabled) return;
-            header.Invalidate();
-            if (host.Controls[0]!.Visible)
-            {
-                capsule.Invalidate();
-                board.Invalidate();
-                inspector.Invalidate();
-                library.Invalidate();
-            }
-            else if (host.Controls.Cast<Control>().FirstOrDefault(page => page.Visible)?.Controls[0] is EditorTheme.Flow flow)
-                flow.Invalidate();
-        };
+        // Animar solo el encabezado. El lienzo y el inspector se pintan al cambiar.
+        aero.Tick += (_, _) => header.Invalidate();
+        Activated += (_, _) => UpdateTimers();
+        Deactivate += (_, _) => aero.Stop();
+        VisibleChanged += (_, _) => UpdateTimers();
+        Resize += (_, _) => UpdateTimers();
         FormClosing += HideOnClose;
         profile.SelectedIndex = 0;
-        ShowStatus();
-        refresh.Start();
-        aero.Start();
         Say("Selecciona una acción para editarla. Usa Probar para ejecutarla.");
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { countdown.Dispose(); refresh.Dispose(); aero.Dispose(); icons.Dispose(); }
+        if (disposing) { countdown.Dispose(); refresh.Dispose(); aero.Dispose(); icons.Dispose(); mascot.Dispose(); }
         base.Dispose(disposing);
     }
 
@@ -173,9 +173,8 @@ sealed class EditorForm : Form
             header.Controls.Add(tab);
         }
         Controls.AddRange([header, host, status]);
-        Resize += (_, _) => Arrange();
+        Resize += (_, _) => { if (WindowState != FormWindowState.Minimized) Arrange(); };
         Shown += (_, _) => Arrange();
-        VisibleChanged += (_, _) => { if (Visible) ShowStatus(); };
         Arrange();
     }
 
@@ -305,6 +304,8 @@ sealed class EditorForm : Form
     Panel PhonePage()
     {
         var code = new TextBox { ReadOnly = true, Width = 160, Font = new Font(FontFamily.GenericMonospace, 18) };
+        var codeExpiry = DateTimeOffset.MinValue;
+        keepDraft.Add(() => code.TextLength > 0 && codeExpiry > DateTimeOffset.UtcNow);
         var expires = new Label { AutoSize = true, Text = "Cada código sirve para un enlace y vence en cinco minutos." };
         var generate = MakeButton("Generar código", () =>
         {
@@ -312,6 +313,7 @@ sealed class EditorForm : Form
             {
                 var created = pairing.NewCode();
                 code.Text = created.Usb;
+                codeExpiry = created.Expires;
                 expires.Text = $"Código de un solo uso. Vence a las {created.Expires.ToLocalTime():HH:mm}.";
             });
         });
@@ -332,7 +334,8 @@ sealed class EditorForm : Form
     {
         var port = new NumericUpDown { Minimum = 1, Maximum = 65535, Value = Math.Clamp(draft.ObsPort, 1, 65535), Width = 100 };
         var password = new TextBox { UseSystemPasswordChar = true, MaxLength = 256, Width = 260, Text = draft.ObsPassword };
-        var connect = MakeButton("Guardar conexión", async () =>
+        keepDraft.Add(() => port.Value != controller.Config.ObsPort || password.Text != controller.Config.ObsPassword);
+        var connect = AsyncButton("Guardar conexión", async () =>
         {
             try
             {
@@ -343,7 +346,7 @@ sealed class EditorForm : Form
             }
             catch (Exception ex) when (SaveFailure(ex)) { Warn(ex.Message); }
         });
-        var update = MakeButton("Actualizar destinos", async () => await LoadCatalog());
+        var update = AsyncButton("Actualizar destinos", async () => await LoadCatalog());
         return Page("OBS",
             obsStatus,
             new Label { AutoSize = true, Text = "Puerto local" }, port,
@@ -356,13 +359,14 @@ sealed class EditorForm : Form
     {
         var clientId = new TextBox { Text = spotify.ClientId, MaxLength = 32, Width = 345 };
         var device = new TextBox { Text = spotify.DeviceName, MaxLength = 120, Width = 345 };
+        keepDraft.Add(() => clientId.Text != spotify.ClientId || device.Text != spotify.DeviceName);
         var callback = new TextBox { Text = spotify.RedirectUri, ReadOnly = true, Width = 345 };
-        var connect = MakeButton("Vincular Spotify", async () =>
+        var connect = AsyncButton("Vincular Spotify", async () =>
         {
             try { await spotify.Begin(clientId.Text, device.Text); }
             catch (Exception ex) when (SaveFailure(ex)) { Warn(ex.Message); }
         });
-        var unlink = MakeButton("Desvincular", async () =>
+        var unlink = AsyncButton("Desvincular", async () =>
         {
             try { await spotify.Unlink(); ShowStatus(); }
             catch (Exception ex) when (SaveFailure(ex)) { Warn(ex.Message); }
@@ -929,6 +933,9 @@ sealed class EditorForm : Form
     void HideOnClose(object? sender, FormClosingEventArgs e)
     {
         if (e.CloseReason != CloseReason.UserClosing) return;
+        // La bandeja sigue activa. Conservar la instancia solo cuando se perdería trabajo.
+        if (!dirty && pendingOperations == 0 && testing is null && !mic.Status.SessionOpen &&
+            !keepDraft.Any(check => check())) return;
         e.Cancel = true;
         Hide();
     }
@@ -941,14 +948,33 @@ sealed class EditorForm : Form
             MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
     }
 
+    void UpdateTimers()
+    {
+        bool showing = Visible && WindowState != FormWindowState.Minimized;
+        if (showing && !refresh.Enabled) ShowStatus();
+        refresh.Enabled = showing;
+        aero.Enabled = showing && Form.ActiveForm == this && SystemInformation.IsMenuAnimationEnabled;
+    }
+
     void ShowStatus()
     {
         spotifyLink.Text = spotify.Linked ? "Cuenta de Spotify vinculada" : "Vincula Spotify para buscar y reproducir playlists desde Android.";
         if (!Visible && IsHandleCreated) return;
-        header.Linked = controller.UsbActive;
-        header.Invalidate();
-        capsule.Metrics = controller.State?.System;
-        capsule.Invalidate();
+        var linked = controller.UsbActive;
+        if (header.Linked != linked)
+        {
+            header.Linked = linked;
+            header.Invalidate();
+        }
+        var current = controller.Metrics;
+        var previous = capsule.Metrics;
+        if ((current?.Cpu, current?.Ram, current?.Disk, current?.Gpu) !=
+            (previous?.Cpu, previous?.Ram, previous?.Disk, previous?.Gpu))
+        {
+            capsule.Metrics = current;
+            if (capsule.Visible)
+                capsule.Invalidate(new Rectangle(0, capsule.Height - U(135), capsule.Width, U(135)));
+        }
         micState.Text = mic.Status.Active ? "●  Micrófono USB transmitiendo" : "Micrófono USB inactivo";
         var state = controller.Obs;
         obsStatus.Text = state.Connected ? "OBS conectado · " + (state.Scene ?? "Escena desconocida") : "OBS desconectado";

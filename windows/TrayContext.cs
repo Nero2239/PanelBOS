@@ -47,7 +47,11 @@ sealed class TrayContext : ApplicationContext
 
     void ShowEditor()
     {
-        if (editor is null || editor.IsDisposed) editor = new EditorForm(controller, pairing, microphone, spotify);
+        if (editor is null || editor.IsDisposed)
+        {
+            editor = new EditorForm(controller, pairing, microphone, spotify);
+            editor.FormClosed += (_, _) => editor = null;
+        }
         if (editor.WindowState == FormWindowState.Minimized) editor.WindowState = FormWindowState.Normal;
         if (!editor.Visible) editor.Show();
         if (!IsWindowVisible(editor.Handle)) ShowWindow(editor.Handle, 5);
